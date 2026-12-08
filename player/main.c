@@ -21,11 +21,12 @@
  *
  * Debug fields (cartwheel/debug.h): the clock-dependent ones are named host.* so checks that compare a run's state
  * across hosts leave them out: host.lua.us_total, host.lua.us_frame, host.lua.gc_us_total, host.lua.gc_us_max,
- * host.lua.gc_us_last; then lua.frames,
+ * host.lua.gc_us_last, host.lua.jit_bytes (compiled modules carry addresses, so their size follows the memory
+ * layout); then lua.frames,
  * lua.gc_steps,
  * lua.alloc_frames, lua.heap_kb, lua.errors, lua.jit_on, lua.jit_compiled,
  * lua.jit_failed, lua.jit_rejected, lua.jit_specialized, lua.jit_bails,
- * lua.jit_bytes.
+ * lua.calls.
  * Debug commands: lua_errors, lua_jit [on|off], lua_gc [collect], lua_src <file> <hex|->,
  * lua_reload [file] (run a file again: the packed one, or the source sent
  * with lua_src), lua_eval <hex source>. */
@@ -397,7 +398,7 @@ static void init(void *user) {
   cw_debug_i32("lua.jit_rejected", &cwl_st.jit_rejected);
   cw_debug_i32("lua.jit_specialized", &cwl_st.jit_specialized);
   cw_debug_i32("lua.jit_bails", &cwl_st.jit_bails);
-  cw_debug_i32("lua.jit_bytes", &cwl_st.jit_bytes);
+  cw_debug_i32("host.lua.jit_bytes", &cwl_st.jit_bytes);
   cw_debug_command("lua_jit", "lua_jit [on|off]: the runtime JIT's switch (off: the interpreter alone)", cmd_jit);
   cw_debug_command("lua_gc", "lua_gc [collect|reset]: the Lua heap; collect runs a full collection, reset clears the longest step", cmd_gc);
   cw_debug_command("lua_errors", "lua_errors: how many Lua errors so far, and the last one", cmd_errors);
