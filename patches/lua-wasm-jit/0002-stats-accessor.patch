@@ -1,0 +1,18 @@
+--- a/runtime/jit/ljit.c	2026-12-08 15:32:20.490495596 -0700
++++ b/runtime/jit/ljit.c	2026-12-08 15:32:20.491623108 -0700
+@@ -3071,6 +3071,15 @@
+   /* a compiled function's table slot stays allocated (see STATUS.md) */
+ }
+ 
++/* the counters, for a host program that publishes them without a Lua call:
++   compiled, failed, rejected, specialized, bails, bytes, pending, modules */
++void luaJ_getstats (int out[8]) {
++  out[0] = (int)jst.compiled; out[1] = (int)jst.failed;
++  out[2] = (int)jst.rejected; out[3] = (int)jst.specialized;
++  out[4] = (int)(jst.bails + jst.specbails); out[5] = (int)jst.bytes;
++  out[6] = (int)jst.pending; out[7] = (int)jst.modules;
++}
++
+ /* }================================================================== */
+ 
+ 

@@ -1,0 +1,79 @@
+# Shared by the scripts here: the tool check and the pinned dependencies
+# (scripts/deps.lock, fetched into deps/ on first use). Sourced, not run.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEPS="$ROOT/deps"
+SDKS="$DEPS/cartwheel-sdk"
+
+missing=()
+need() { command -v "$1" >/dev/null 2>&1 || missing+=("$1: $2"); }
+check_tools() {
+  need cmake "3.20 or newer: https://cmake.org"
+  need ninja "https://ninja-build.org"
+  need curl "for fetching the engine SDK"
+  need tar "for unpacking the engine SDK"
+  need patch "for the patches in patches/"
+  need node "Node.js 20 or newer: https://nodejs.org"
+  if [ ${#missing[@]} -gt 0 ]; then
+    echo "missing tools:" >&2
+    printf '  %s\n' "${missing[@]}" >&2
+    exit 1
+  fi
+}
+
+host_target() {
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) echo linux-x64 ;;
+    *) echo "the player cart builds on Linux x64 (the cart toolchain, wasi-sdk, runs there)" >&2; exit 1 ;;
+  esac
+}
+
+sha_check() { if command -v sha256sum >/dev/null; then sha256sum -c --quiet -; else shasum -a 256 -c --quiet -; fi; }
+
+# fetch_dep <lock name> <dir>: the archive pinned in scripts/deps.lock, unpacked into <dir>
+# (once; again when the pin changes). Prints nothing when it is current.
+fetch_dep() {
+  local name=$1 dst=$2 line url ver sha
+  line="$(grep -E "^$name[[:space:]]" "$ROOT/scripts/deps.lock")" || { echo "scripts/deps.lock pins no $name" >&2; exit 1; }
+  read -r _ url ver sha <<< "$line"
+  [ -f "$dst/.version" ] && [ "$(cat "$dst/.version")" = "$ver $sha" ] && return 0
+  echo "fetching $name $ver" >&2
+  mkdir -p "$DEPS/.dl"
+  local tgz="$DEPS/.dl/${name##*:}-$ver.tar.gz"
+  [ -f "$tgz" ] || { curl -fsSL "$url" -o "$tgz.part" && mv -f "$tgz.part" "$tgz"; } || { echo "download failed: $url" >&2; exit 1; }
+  echo "$sha  $tgz" | sha_check || { echo "$tgz: sha256 mismatch" >&2; rm -f "$tgz"; exit 1; }
+  rm -rf "$dst" && mkdir -p "$dst"
+  tar -xzf "$tgz" -C "$dst" --strip-components=1
+  echo "$ver $sha" > "$dst/.version"
+  return 10 # fetched anew
+}
+
+# sdk <target>: the engine SDK's directory (cart-wgpu brings its own toolchain)
+sdk() {
+  local t=$1
+  fetch_dep "cartwheel-sdk:$t" "$SDKS/$t" || [ $? -eq 10 ]
+  case "$t" in
+    cart-wgpu) "$SDKS/$t/scripts/fetch-deps.sh" --only wasi-sdk,binaryen >/dev/null ;;
+  esac
+  echo "$SDKS/$t"
+}
+
+# lua_src: Lua 5.4.7 with the JIT hooks, and the JIT, with this repository's patches: deps/lua-wasm-jit
+# (its vendor/lua/src is patched in place; runtime/jit holds ljit.c)
+lua_src() {
+  local d="$DEPS/lua-wasm-jit" rc=0 p
+  fetch_dep src:lua-wasm-jit "$d" || rc=$?
+  if [ $rc -eq 10 ]; then
+    ( cd "$d/vendor/lua" && patch -p1 --quiet --forward < "$d/runtime/jit/lua-5.4.7-jit.patch" )
+    for p in "$ROOT"/patches/lua-wasm-jit/*.patch; do
+      [ -f "$p" ] && ( cd "$d" && patch -p1 --quiet --forward < "$p" )
+    done
+  elif [ $rc -ne 0 ]; then exit $rc; fi
+  echo "$d"
+}
+
+# starter: the pinned C starter game (Lantern Trail's art, scenes and C sources): deps/cartwheel-starter
+starter() {
+  fetch_dep src:cartwheel-starter "$DEPS/cartwheel-starter" || [ $? -eq 10 ]
+  echo "$DEPS/cartwheel-starter"
+}

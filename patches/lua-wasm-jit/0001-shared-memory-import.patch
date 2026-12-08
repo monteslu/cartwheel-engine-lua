@@ -1,0 +1,16 @@
+--- a/runtime/jit/ljit.c	2026-12-08 15:31:03.204952792 -0700
++++ b/runtime/jit/ljit.c	2026-12-08 15:31:03.205986759 -0700
+@@ -2747,7 +2747,13 @@
+     b1(&S, 0x00); bu(&S, 1 + h);
+   }
+   bname(&S, "cart"); bname(&S, "memory");
++#if defined(LUAJ_SHARED_MEMORY)
++  /* a threaded cart: its memory is shared, and an import must say so (shared
++     limits carry a maximum, at least the cart's own: the 4 GiB ceiling) */
++  b1(&S, 0x02); b1(&S, 0x03); bu(&S, 0); bu(&S, 65536);
++#else
+   b1(&S, 0x02); b1(&S, 0x00); bu(&S, 0);
++#endif
+   bname(&S, "cart"); bname(&S, "__indirect_function_table");
+   b1(&S, 0x01); b1(&S, 0x70); b1(&S, 0x00); bu(&S, 0);
+   bsection(M, 2, &S);

@@ -1,0 +1,35 @@
+[
+  {
+    "name": "trail",
+    "note": "the autopilot plays the trail to the beacon: the same state on GL and WebGPU (romdev), a real picture, the text floor, no missing program state. Control: the same run stopped at frame 400, before the third lantern.",
+    "app": "lanterntrail_auto",
+    "frames": 700,
+    "hosts": [
+      "romdev"
+    ],
+    "webgpu": true,
+    "expect": {
+      "game.done": 1,
+      "game.lanterns": 3,
+      "game.respawns": 0
+    },
+    "controlFrames": 400
+  },
+  {
+    "name": "menus",
+    "note": "the shell's screens from pad 0 (tests/input/menus.json): south on Play opens the join screen, south takes seat 1, Start plays. Control: the same presses without Start (tests/input/menus-no-start.json), which stays on the join screen.",
+    "app": "lanterntrail",
+    "frames": 240,
+    "input": "input/menus.json",
+    "hosts": [
+      "romdev"
+    ],
+    "webgpu": true,
+    "expect": {
+      "shell.screen": 3,
+      "shell.players": 1,
+      "game.players": 1
+    },
+    "controlInput": "input/menus-no-start.json"
+  }
+]
