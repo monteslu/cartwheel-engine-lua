@@ -1,0 +1,8 @@
+# The binding benchmarks: the same loops in Lua (luabench) and in C (cbench).
+name = Bench
+app = luabench
+main_scene = main.cwscene
+version = 0.1.0
+app_id = org.cartwheel.luabench
+render.width = 960
+render.height = 540

@@ -195,6 +195,8 @@ static void push_value(lua_State *L, const cw_value *v) {
 static int l_scene_app_tree(lua_State *L) { push_ptr(L, cw_scene_app_tree()); return 1; }
 static int l_tree_root(lua_State *L) { push_node(L, cw_tree_root(lua_touserdata(L, 1))); return 1; }
 static int l_node_get(lua_State *L) { push_node(L, cw_node_get(to_node(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int l_node_new(lua_State *L) { push_node(L, cw_node_new(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int l_node_add_child(lua_State *L) { cw_node_add_child(to_node(L, 1), to_node(L, 2)); return 0; }
 static int l_node_free(lua_State *L) { cw_node_free(to_node(L, 1)); return 0; }
 static int l_node_is(lua_State *L) { lua_pushboolean(L, cw_node_is(to_node(L, 1), luaL_checkstring(L, 2))); return 1; }
 static int l_node_in_group(lua_State *L) { lua_pushboolean(L, cw_node_in_group(to_node(L, 1), luaL_checkstring(L, 2))); return 1; }
@@ -704,7 +706,7 @@ static int l_nop(lua_State *L) { (void)L; return 0; }
 
 #define F(n) { #n, l_##n }
 static const luaL_Reg cw_funcs[] = {
-  F(scene_app_tree), F(tree_root), F(node_get), F(node_free), F(node_is), F(node_in_group), F(node_parent), F(node_child_count), F(node_child),
+  F(scene_app_tree), F(tree_root), F(node_get), F(node_new), F(node_add_child), F(node_free), F(node_is), F(node_in_group), F(node_parent), F(node_child_count), F(node_child),
   F(node_name), F(node_id), F(node_path), F(tree_group), F(node_set), F(node_set_float), F(node_set_vec3), F(node_set_color), F(node_get_prop),
   F(node3d_position), F(node3d_set_position), F(node3d_object), F(character3d_move_and_slide), F(scene_app_change_scene), F(connect),
   F(t3_object_add), F(t3_release), F(t3_object_update_matrix_world), F(t3_object_traverse), F(t3_object_get), F(t3_object_set),

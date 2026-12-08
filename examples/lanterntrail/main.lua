@@ -28,6 +28,10 @@ local flash = require "flash_meter"
 require "grounding"
 local AUTOPILOT = pcall(require, "autopilot") -- lanterntrail_auto packs autopilot.lua: straight into play, steered by the cues
 
+-- a control for the measurements only (lanterntrail_alloc_auto packs alloc_control.lua): garbage every tick, which
+-- a game must never make
+local ALLOC_CONTROL = pcall(require, "alloc_control")
+
 local MAX_PLAYERS, LANTERNS = 2, 3
 local BURST_TICKS, FADE_TICKS = 18, 36
 
@@ -467,6 +471,10 @@ function fixed_update(dt)
   if k > 0 or S.fl_beacon.strobe ~= 0 then
     cw.node_set_color(G.flame, "emissive", 6.0 * k, 2.0 * k, 0.35 * k, 1)
     G.light.energy = 40 * k
+  end
+  if ALLOC_CONTROL then
+    local junk = {}
+    for i = 1, 4000 do junk[i] = { x = i, y = i, z = i } end
   end
   G.ticks = G.ticks + 1
   publish()

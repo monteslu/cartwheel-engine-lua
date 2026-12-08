@@ -12,3 +12,6 @@ cwl_add_game(lanterntrail PACK ${CMAKE_CURRENT_SOURCE_DIR}/roots.txt)
 # checks that need play without menus run it): roots_auto.txt adds autopilot.lua
 cwl_add_game(lanterntrail_auto PACK ${CMAKE_CURRENT_SOURCE_DIR}/roots_auto.txt)
 add_dependencies(lanterntrail_auto_pack lanterntrail_pack) # the packs share an import cache
+# a control for the measurements: the autopilot game making garbage every tick (alloc_control.lua)
+cwl_add_game(lanterntrail_alloc_auto PACK ${CMAKE_CURRENT_SOURCE_DIR}/roots_alloc.txt)
+add_dependencies(lanterntrail_alloc_auto_pack lanterntrail_auto_pack)

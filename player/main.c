@@ -19,8 +19,10 @@
  * allocated nothing pays nothing. Hot functions are compiled to wasm by the
  * runtime JIT (lua-wasm-jit) where the host links them.
  *
- * Debug fields (cartwheel/debug.h): lua.us_total, lua.us_frame, lua.frames,
- * lua.gc_us_total, lua.gc_us_max, lua.gc_us_last, lua.gc_steps,
+ * Debug fields (cartwheel/debug.h): the clock-dependent ones are named host.* so checks that compare a run's state
+ * across hosts leave them out: host.lua.us_total, host.lua.us_frame, host.lua.gc_us_total, host.lua.gc_us_max,
+ * host.lua.gc_us_last; then lua.frames,
+ * lua.gc_steps,
  * lua.alloc_frames, lua.heap_kb, lua.errors, lua.jit_on, lua.jit_compiled,
  * lua.jit_failed, lua.jit_rejected, lua.jit_specialized, lua.jit_bails,
  * lua.jit_bytes.
@@ -53,6 +55,8 @@ cwl_stats cwl_st;
 static int ref_init = LUA_NOREF, ref_fixed = LUA_NOREF, ref_render = LUA_NOREF;
 static size_t heap_last;
 static double frame_us;
+static float us_fixed, us_render; /* the last frame, split by hook (host.lua.us_fixed, host.lua.us_render) */
+static double fixed_us;
 
 /* ── Lua's own output: one log line per newline ─────────────────────── */
 
@@ -186,8 +190,10 @@ static void take_hook(lua_State *L, const char *name, int *ref) {
 /* run main.lua (again) and take the hooks it defines */
 static bool run_main(void) {
   lua_State *L = cwl_L;
-  if (!load_file(L, "main.lua")) {
-    cw_error("lua: %s", lua_tostring(L, -1));
+  if (!load_file(L, "main.lua")) { /* missing, or it does not compile: the hooks in place stay */
+    snprintf(last_error, sizeof last_error, "%s", lua_tostring(L, -1));
+    cw_error("lua: %s", last_error);
+    cwl_st.errors++;
     lua_pop(L, 1);
     return false;
   }
@@ -292,7 +298,8 @@ static void cmd_reload(int argc, const char **argv, cw_reply *r) {
         lua_pop(L, 1);
       }
     } else {
-      cw_error("lua: %s", lua_tostring(L, -1));
+      snprintf(last_error, sizeof last_error, "%s", lua_tostring(L, -1));
+      cw_error("lua: %s", last_error);
       lua_pop(L, 1);
       cwl_st.errors++;
     }
@@ -349,7 +356,7 @@ static void init(void *user) {
     lua_pop(L, 1);
   }
   /* the same random numbers on every run and host (stock Lua seeds from the clock and an address) */
-  luaL_dostring(L, "math.randomseed(20261208, 0)");
+  if (luaL_dostring(L, "math.randomseed(20261208, 0)")) cw_error("lua: math.randomseed failed");
   lua_settop(L, 0);
   lua_getglobal(L, "math");
   lua_pushcfunction(L, l_fround); /* a number as the nearest 32-bit float (what the engine stores) */
@@ -371,11 +378,13 @@ static void init(void *user) {
 #endif
   lua_setglobal(L, "cw");
 
-  cw_debug_field("lua.us_total", &cwl_st.lua_us_total, CW_DBG_F64, 1);
-  cw_debug_field("lua.gc_us_total", &cwl_st.gc_us_total, CW_DBG_F64, 1);
-  cw_debug_f32("lua.us_frame", &cwl_st.lua_us_frame);
-  cw_debug_f32("lua.gc_us_max", &cwl_st.gc_us_max);
-  cw_debug_f32("lua.gc_us_last", &cwl_st.gc_us_last);
+  cw_debug_field("host.lua.us_total", &cwl_st.lua_us_total, CW_DBG_F64, 1);
+  cw_debug_field("host.lua.gc_us_total", &cwl_st.gc_us_total, CW_DBG_F64, 1);
+  cw_debug_f32("host.lua.us_frame", &cwl_st.lua_us_frame);
+  cw_debug_f32("host.lua.us_fixed", &us_fixed);
+  cw_debug_f32("host.lua.us_render", &us_render);
+  cw_debug_f32("host.lua.gc_us_max", &cwl_st.gc_us_max);
+  cw_debug_f32("host.lua.gc_us_last", &cwl_st.gc_us_last);
   cw_debug_f32("lua.heap_kb", &cwl_st.heap_kb);
   cw_debug_u32("lua.frames", &cwl_st.frames);
   cw_debug_u32("lua.gc_steps", &cwl_st.gc_steps);
@@ -401,6 +410,9 @@ static void init(void *user) {
     lua_rawgeti(L, LUA_REGISTRYINDEX, ref_init);
     cwl_call(0, 0, "init");
   }
+  /* what loading made and dropped goes now, under the loading screen, not as steps during play */
+  lua_gc(L, LUA_GCCOLLECT, 0);
+  heap_last = heap_bytes();
   gc_after_frame();
   jit_fields();
 }
@@ -416,7 +428,7 @@ static void fixed_update(void *user, double dt) {
   lua_rawgeti(L, LUA_REGISTRYINDEX, ref_fixed);
   lua_pushnumber(L, dt);
   cwl_call(1, 0, "fixed_update");
-  frame_us += (double)(cw_profile_now_ns() - t0) * 1e-3;
+  fixed_us += (double)(cw_profile_now_ns() - t0) * 1e-3;
 }
 
 static void render(void *user, double alpha) {
@@ -429,7 +441,11 @@ static void render(void *user, double alpha) {
     lua_pushnumber(L, alpha);
     cwl_call(1, 0, "render");
   }
-  frame_us += (double)(cw_profile_now_ns() - t0) * 1e-3;
+  frame_us = (double)(cw_profile_now_ns() - t0) * 1e-3;
+  us_render = (float)frame_us;
+  us_fixed = (float)fixed_us;
+  frame_us += fixed_us;
+  fixed_us = 0;
   cwl_st.lua_us_total += frame_us;
   cwl_st.lua_us_frame = (float)frame_us;
   frame_us = 0;

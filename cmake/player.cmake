@@ -36,7 +36,9 @@ if(CW_CART)
   # a cart's memory is shared (wasi-threads): the JIT's modules import it as shared
   target_compile_definitions(cwl_lua PRIVATE LUAJ_SHARED_MEMORY)
   # Lua's errors are longjmp: wasm exception handling, through wasi-sdk's libsetjmp
-  target_compile_options(cwl_lua PRIVATE -mllvm -wasm-enable-sjlj)
+  # (never as ThinLTO bitcode: the link-time code generator does not lower setjmp, and an error then leaves the
+  # cart as an uncaught exception)
+  target_compile_options(cwl_lua PRIVATE -mllvm -wasm-enable-sjlj -fno-lto)
 endif()
 
 # the helpers compiled code calls back into: the host links JIT modules against these exports
@@ -64,9 +66,6 @@ function(cwl_add_game name)
   endif()
   if(CW_CART)
     target_link_options(${name} PRIVATE -lsetjmp)
-    if(CW_CART_LTO)
-      target_link_options(${name} PRIVATE -Wl,-mllvm,-wasm-enable-sjlj)
-    endif()
     if(CWL_JIT)
       # the function table the host installs compiled functions into
       target_link_options(${name} PRIVATE -Wl,--export-table -Wl,--growable-table ${_cwl_exports})
