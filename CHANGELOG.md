@@ -3,6 +3,20 @@
 Each release is built on one cartwheel engine release and carries its version plus an iteration number:
 `0.117.8-1` is the first release on engine 0.117.8.
 
+## 0.117.8-5
+
+Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
+
+- A computer player in Lua thinks about three times faster. The engine's game-tree search calls rules written in
+  Lua directly (16 ns a call where it was 45), and a rule set can keep its state in Lua tables. Tramontane's Hard
+  seat now thinks in a 5.1 ms frame where it took 12.4 (C: 3.7), with no thinking frame over 8.33 ms.
+- The JIT compiles bit operations, shifts and counting loops inline, and compiles at most three modules a frame,
+  so the functions a game calls every frame no longer all compile in the same frame (that frame took 10 to 13 ms).
+  A function that is very hot within one frame is still compiled at once.
+- A frame that only grows the Lua stack back no longer counts as allocating, so the collector stays idle when a
+  game makes no garbage. Tramontane makes none in a person's turn.
+- New debug fields: the time spent compiling and the longest single compile.
+
 ## 0.117.8-4
 
 Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
