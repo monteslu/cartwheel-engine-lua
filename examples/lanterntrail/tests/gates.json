@@ -8,6 +8,9 @@
       "romdev"
     ],
     "webgpu": true,
+    "glOnlyFields": [
+      "cw.pass_builds"
+    ],
     "expect": {
       "game.done": 1,
       "game.lanterns": 3,
@@ -25,6 +28,9 @@
       "romdev"
     ],
     "webgpu": true,
+    "glOnlyFields": [
+      "cw.pass_builds"
+    ],
     "expect": {
       "shell.screen": 3,
       "shell.players": 1,
