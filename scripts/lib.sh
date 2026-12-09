@@ -28,6 +28,7 @@ host_target() {
   esac
 }
 
+sha_of() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -c1-16; }
 sha_check() { if command -v sha256sum >/dev/null; then sha256sum -c --quiet -; else shasum -a 256 -c --quiet -; fi; }
 
 # fetch_dep <lock name> <dir>: the archive pinned in scripts/deps.lock, unpacked into <dir>
@@ -80,14 +81,18 @@ sdk() {
 
 # lua_src: Lua 5.4.7 with the JIT hooks, and the JIT, with this repository's patches: deps/lua-wasm-jit
 # (its vendor/lua/src is patched in place; runtime/jit holds ljit.c)
+# (unpacked again whenever the set of patches changes: deps/lua-wasm-jit/.patches names the set applied)
 lua_src() {
-  local d="$DEPS/lua-wasm-jit" rc=0 p
+  local d="$DEPS/lua-wasm-jit" rc=0 p set
+  set="$(cat "$ROOT"/patches/lua-wasm-jit/*.patch | sha_of)"
+  [ -f "$d/.patches" ] && [ "$(cat "$d/.patches")" = "$set" ] || rm -f "$d/.version"
   fetch_dep src:lua-wasm-jit "$d" || rc=$?
   if [ $rc -eq 10 ]; then
     ( cd "$d/vendor/lua" && patch -p1 --quiet --forward < "$d/runtime/jit/lua-5.4.7-jit.patch" )
     for p in "$ROOT"/patches/lua-wasm-jit/*.patch; do
       [ -f "$p" ] && ( cd "$d" && patch -p1 --quiet --forward < "$p" )
     done
+    echo "$set" > "$d/.patches"
   elif [ $rc -ne 0 ]; then exit $rc; fi
   echo "$d"
 }

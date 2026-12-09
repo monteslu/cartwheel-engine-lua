@@ -1,0 +1,164 @@
+diff -Nru a/build.sh b/build.sh
+--- a/build.sh
++++ b/build.sh
+@@ -11,9 +11,11 @@
+ # Usage: ./build.sh [all|jit|stock]   (default all)
+ # Env:   EMSDK (default ../emsdk), WASMCART_REPO (default node_modules/wasmcart
+ #        from `npm install`, else ../wasmcart; only include/wasmcart.h is used),
+-#        LUAJ_CONTROL=1|2 builds a deliberately miscompiling JIT (integer ADD
+-#        off by one in the generic tier (1) or the specialized tier (2), the
+-#        must-fail control) to build/engine-control.wasm, LJ_OUT overrides the
++#        LUAJ_CONTROL=1|2|3|4 builds a deliberately miscompiling JIT (integer
++#        ADD off by one in the generic tier (1) or the specialized tier (2),
++#        or math.fround inlined without its rounding in the specialized tier
++#        (3) or the generic tier (4): the must-fail controls) to
++#        build/engine-control.wasm, LJ_OUT overrides the
+ #        JIT output path, LJ_PROF=1 keeps function names for host profilers,
+ #        LJ_OPT overrides -O2.
+ #
+diff -Nru a/runtime/jit/ljit.c b/runtime/jit/ljit.c
+--- a/runtime/jit/ljit.c
++++ b/runtime/jit/ljit.c
+@@ -122,8 +122,8 @@
+ static int jit_spec = 1;  /* specialization enabled (wc.jit.spec) */
+ 
+ /* math library functions the specialized code computes inline */
+-enum { INTR_SQRT, INTR_ABS, INTR_FLOOR, INTR_SIN, INTR_COS, INTR__N };
+-static const char *const intr_names[INTR__N] = {"sqrt", "abs", "floor", "sin", "cos"};
++enum { INTR_SQRT, INTR_ABS, INTR_FLOOR, INTR_SIN, INTR_COS, INTR_FROUND, INTR__N };
++static const char *const intr_names[INTR__N] = {"sqrt", "abs", "floor", "sin", "cos", "fround"};
+ static int32_t intr_fn[INTR__N];  /* their function pointers (table indices) */
+ 
+ /* asynchronous compiles report through these cells (see wc_jit_link) */
+@@ -2022,6 +2022,14 @@
+         case INTR_SQRT: sp_push(j, a + 1, RK_F); E(j, 0x9f /* f64.sqrt */); sp_def(j, a, RK_F); break;
+         case INTR_SIN: sp_push(j, a + 1, RK_F); e_call(j, H_SIN); sp_def(j, a, RK_F); break;
+         case INTR_COS: sp_push(j, a + 1, RK_F); e_call(j, H_COS); sp_def(j, a, RK_F); break;
++        case INTR_FROUND:  /* the nearest 32-bit float, as a number (an integer goes through the double first) */
++          sp_push(j, a + 1, RK_F);
++#if !(defined(LUAJ_CONTROL_MISCOMPILE) && LUAJ_CONTROL_MISCOMPILE == 3)
++          /* (must-fail control build 3 leaves the rounding out) */
++          E(j, 0xb6 /* f32.demote_f64 */); E(j, 0xbb /* f64.promote_f32 */);
++#endif
++          sp_def(j, a, RK_F);
++          break;
+         case INTR_ABS:
+           if (ka == RK_F) { sp_push(j, a + 1, RK_F); E(j, 0x99 /* f64.abs */); sp_def(j, a, RK_F); }
+           else {  /* (n < 0) ? 0u - n : n, wrapping */
+@@ -2498,8 +2506,34 @@
+       j->dead = 1;
+       break;
+     }
+-    case OP_CALL:
+-      if (GETARG_B(i) == 2 && GETARG_C(i) == 2) e_fbcall(j, pc, a);
++    case OP_CALL: {
++      int fround = 0;
++      if (GETARG_B(i) == 2 && GETARG_C(i) == 2) {
++        e_fbcall(j, pc, a);
++        if (intr_fn[INTR_FROUND] != 0) {
++          /* math.fround of a float, no hook set: rounded here, no call
++             (games that hold C floats call it at every operation) */
++          fround = 1;
++          e_ldtag(j, R(a)); e_i32(j, LUA_VLCF); E(j, W_I32EQ);
++          e_ldptr(j, R(a)); e_i32(j, intr_fn[INTR_FROUND]); E(j, W_I32EQ);
++          E(j, W_I32AND);
++          e_ldtag(j, R(a + 1)); e_i32(j, TAG_FLT); E(j, W_I32EQ);
++          E(j, W_I32AND);
++          e_lget(j, LV_L);
++          e_mem(j, W_I32LOAD, 2, (uint32_t)offsetof(lua_State, hookmask));
++          E(j, W_I32EQZ);
++          E(j, W_I32AND);
++          e_if(j);
++          e_ldf64(j, R(a + 1));
++#if !(defined(LUAJ_CONTROL_MISCOMPILE) && LUAJ_CONTROL_MISCOMPILE == 4)
++          /* (must-fail control build 4 leaves the rounding out) */
++          E(j, 0xb6 /* f32.demote_f64 */); E(j, 0xbb /* f64.promote_f32 */);
++#endif
++          e_lset(j, LV_D0);
++          e_stf64_from(j, R(a), LV_D0); e_settag(j, R(a), TAG_FLT);
++          e_else(j);
++        }
++      }
+       e_savepc(j, pc + 1);
+       e_block(j);  /* after */
+       if (GETARG_B(i) != 0) e_inlinecall(j, i);
+@@ -2531,7 +2565,9 @@
+       e_end(j);  /* after */
+       e_reloadbase(j);
+       e_hookcheck(j, pc + 1);
++      if (fround) e_end(j);
+       break;
++    }
+     case OP_TAILCALL:
+       if (GETARG_B(i) == 2) e_fbcall(j, pc, a);
+       e_savepc(j, pc + 1);
+@@ -3186,10 +3222,22 @@
+   {NULL, NULL}
+ };
+ 
++/* math.fround(x): x as the nearest 32-bit float (what C code holding a float
++   computes with); the specialized code does it inline */
++static int jl_fround (lua_State *L) {
++  lua_pushnumber(L, (lua_Number)(float)luaL_checknumber(L, 1));
++  return 1;
++}
++
+ int luaopen_wcljit (lua_State *L) {
+   int k;
+   /* the math library is open by now: note its functions for intrinsics */
+   if (lua_getglobal(L, "math") == LUA_TTABLE) {
++    if (lua_getfield(L, -1, "fround") == LUA_TNIL) {  /* unless the program brought its own */
++      lua_pushcfunction(L, jl_fround);
++      lua_setfield(L, -3, "fround");
++    }
++    lua_pop(L, 1);
+     for (k = 0; k < INTR__N; k++) {
+       lua_getfield(L, -1, intr_names[k]);
+       if (lua_iscfunction(L, -1) && !lua_getupvalue(L, -1, 1))
+diff -Nru a/test/jit/fround.lua b/test/jit/fround.lua
+--- a/test/jit/fround.lua
++++ b/test/jit/fround.lua
+@@ -0,0 +1,31 @@
++-- math.fround inline (f32 demote, then promote) against the library function:
++-- floats, integers past 2^24 and 2^53, the ends of the float range, strings,
++-- a chain of float arithmetic as a game holding C floats writes it, and the
++-- function replaced after the code was specialized
++local fround = math.fround
++local function f(x) return fround(x) end
++local function step(x, v, dt) return fround(x + fround(v * dt)) end
++local function mix(a, b, t) return fround(a + fround(fround(b - a) * t)) end
++local function tail(x) return fround(x * 0.1) end
++local function plain(x) local r = fround(x * 0.3) return r end -- a call, not a tail call: generic code rounds it inline too
++local out = {}
++local function put(v) out[#out + 1] = string.format("%.17g", v) end
++for i = 1, 3000 do put(f(i * 0.37)) end
++for i = -1500, 1500 do put(f(i)) end
++for i = 0, 200 do put(f(16777216 + i)) put(f((1 << 53) + i)) put(f(-(1 << 40) - i * 3)) end
++local x, v = fround(0.1), fround(3.3)
++for i = 1, 3000 do x = step(x, v, 1 / 60) v = mix(v, x, fround(0.01)) put(x) end
++for i = 1, 2000 do put(tail(i + 0.5)) end
++for i = 1, 2000 do put(plain(i + 0.25)) put(plain(i)) end
++for _, s in ipairs({ 1/0, -1/0, 1e300, -1e300, 3.4028235e38, 3.4028236e38, 1e-46, 1.4e-45, -0.0, 0.1, math.maxinteger, math.mininteger, "4", "0x10", "0.1" }) do
++  out[#out + 1] = tostring(pcall(f, s)) .. string.format("%.17g", select(2, pcall(f, s)))
++end
++out[#out + 1] = tostring(f(0/0) ~= f(0/0)) .. math.type(f(5)) .. math.type(f(2.5)) .. tostring(1 / f(-0.0))
++out[#out + 1] = tostring(pcall(f, {})) .. tostring(pcall(f)) .. tostring(pcall(f, "x"))
++local h = 0
++for i = 1, #out do
++  for c = 1, #out[i] do h = (h * 33 + out[i]:byte(c)) % 2147483647 end
++end
++fround = function(x) return -1 end
++for i = 1, 10 do put(f(i)) put(step(i, 1, 1)) end
++print("fround", #out, h, out[1], out[3002], out[5000], out[9000], out[13000], out[#out - 25], out[#out])
+diff -Nru a/test/jit/run.mjs b/test/jit/run.mjs
+--- a/test/jit/run.mjs
++++ b/test/jit/run.mjs
+@@ -17,7 +17,7 @@
+ const engineArgs = [];
+ for (let i = 0; i < args.length; i++) if (args[i] === '--engine') engineArgs.push('--engine', args[++i]);
+ 
+-const SCRIPTS = ['t1', 'spec2', 'intr', 'intr2', 'deep', 'deep2', 'keys'];
++const SCRIPTS = ['t1', 'spec2', 'intr', 'intr2', 'fround', 'deep', 'deep2', 'keys'];
+ // lines that legitimately differ between modes: the JIT's own counters
+ const noise = (l) => l.startsWith('host:') || l.startsWith('LUARUN JIT') || l.startsWith('wasmcart:') || /^spec1/.test(l) || /^[0-9]*\t[0-9]*\t[0-9]*\t$/.test(l);
+ 
