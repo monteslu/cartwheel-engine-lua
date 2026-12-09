@@ -97,12 +97,30 @@ end
 -- where a glyph is: the screen rect of the glyph of {token} in a prompt line's text, with a given measure
 -- (measure(text) is cw.prompt_text_size's answer for one line, glyph(token) the drawn glyph's own size).
 -- Returns x, y, w, h, or nil when the text has no {token} or it draws nothing.
-function M.glyph_rect_with(text, token, px, py, align, measure, glyph)
-  if not text or not token or token == "" then return nil end
-  local mark = "{" .. token .. "}"
-  if #mark > 71 then return nil end
+--
+-- A prompt line is drawn every frame, and where its glyph is asked every frame. What the answer is made of that
+-- depends on the words alone (where the token is in the text, its line, the line's text and the text before the
+-- token on it) is worked out once for a text and a token and kept (SPLIT), so a frame builds no strings: the sizes
+-- are still measured every frame, since a glyph's size follows the device a player holds.
+local MARK = {} -- token -> "{token}"
+local SPLIT, nsplit = {}, 0 -- text -> token -> { line, line_text, pre_text } or false (no such token in it)
+local function split(text, token)
+  local of = SPLIT[text]
+  if not of then
+    if nsplit >= 64 then SPLIT, nsplit = {}, 0 end -- (texts that change, a count in them say: the table starts again)
+    of, nsplit = {}, nsplit + 1
+    SPLIT[text] = of
+  end
+  local sp = of[token]
+  if sp ~= nil then return sp end
+  sp = false
+  local mark = MARK[token]
+  if not mark then
+    mark = "{" .. token .. "}"
+    MARK[token] = mark
+  end
   local at, from = nil, 1
-  while true do
+  while #mark <= 71 do
     local p = text:find(mark, from, true)
     if not p then break end
     -- a {{ before it is a literal brace, not markup
@@ -114,42 +132,63 @@ function M.glyph_rect_with(text, token, px, py, align, measure, glyph)
     end
     from = p + 1
   end
-  if not at then return nil end
-  local ls, line = at, 0
-  while ls > 1 and text:byte(ls - 1) ~= 10 do ls = ls - 1 end
-  for q = 1, ls - 1 do
-    if text:byte(q) == 10 then line = line + 1 end
+  if at then
+    local ls, line = at, 0
+    while ls > 1 and text:byte(ls - 1) ~= 10 do ls = ls - 1 end
+    for q = 1, ls - 1 do
+      if text:byte(q) == 10 then line = line + 1 end
+    end
+    local le = text:find("\n", at, true) or #text + 1
+    if le - ls < 512 then sp = { line = line, line_text = text:sub(ls, le - 1), pre_text = at > ls and text:sub(ls, at - 1) or false, mark = mark } end
   end
-  local le = text:find("\n", at, true) or #text + 1
-  if le - ls >= 512 then return nil end
-  local line_w = measure(text:sub(ls, le - 1))
-  local pre_w = at > ls and measure(text:sub(ls, at - 1)) or 0
-  local tx, ty = measure(mark) -- the glyph's item: its box with the pad either side, one line tall
+  of[token] = sp
+  return sp
+end
+function M.glyph_rect_with(text, token, px, py, align, measure, glyph)
+  if not text or not token or token == "" then return nil end
+  local sp = split(text, token)
+  if not sp then return nil end
+  local line_w = measure(sp.line_text)
+  local pre_w = sp.pre_text and measure(sp.pre_text) or 0
+  local tx, ty = measure(sp.mark) -- the glyph's item: its box with the pad either side, one line tall
   local gx, gy = glyph(token)
   if gx <= 0 or gy <= 0 or tx <= 0 then return nil end
   local x0 = align == cw.ALIGN_CENTER and px - line_w * 0.5 or align == cw.ALIGN_RIGHT and px - line_w or px
   local pad, lineh = (tx - gx) * 0.5, ty
-  return x0 + pre_w + pad, py + line * lineh + (lineh - gy) * 0.5, gx, gy
+  return x0 + pre_w + pad, py + sp.line * lineh + (lineh - gy) * 0.5, gx, gy
 end
 
-local acts = {}
-function M.glyph_rect(font, text, token, player, px, py, size, align)
-  local function measure(t) return cw.prompt_text_size(font, t, player, size) end
-  local function glyph(tok)
-    if #tok >= 72 then return 0, 0 end
-    local k = 0
-    for name in tok:gmatch("[^|]+") do
-      if k >= 4 then break end
-      local a = cw.action_find(name)
-      if a < 0 then return 0, 0 end
-      k = k + 1
-      acts[k] = a
+-- the measure and the glyph size of the engine's prompts, for the font, player and size of the call in hand (kept in
+-- these three so the two functions are made once, not for every call)
+local g_font, g_player, g_size
+local function prompt_measure(t) return cw.prompt_text_size(g_font, t, g_player, g_size) end
+local ACTS = {} -- token -> its actions' numbers (a token names one, two or four actions, "a|b"), or false
+local function prompt_glyph(tok)
+  local acts = ACTS[tok]
+  if acts == nil then
+    acts = false
+    if #tok < 72 then
+      local list, k = {}, 0
+      for name in tok:gmatch("[^|]+") do
+        if k >= 4 then break end
+        local a = cw.action_find(name)
+        if a < 0 then
+          k = -1
+          break
+        end
+        k = k + 1
+        list[k] = a
+      end
+      if k > 0 and k ~= 3 then acts = list end
     end
-    for i = k + 1, #acts do acts[i] = nil end
-    if k == 3 then return 0, 0 end
-    return cw.prompt_actions_size(acts, player, size)
+    ACTS[tok] = acts
   end
-  return M.glyph_rect_with(text, token, px, py, align, measure, glyph)
+  if not acts then return 0, 0 end
+  return cw.prompt_actions_size(acts, g_player, g_size)
+end
+function M.glyph_rect(font, text, token, player, px, py, size, align)
+  g_font, g_player, g_size = font, player, size
+  return M.glyph_rect_with(text, token, px, py, align, prompt_measure, prompt_glyph)
 end
 
 -- a prompt line was drawn (boardkit/bk_audit.lua): a rules glyph in it outside the card is the hint
@@ -158,7 +197,7 @@ function M.prompt(font, text, player, px, py, size, alpha, align)
   if M.inside or not text or alpha < 0.05 or not text:find("{", 1, true) then return end
   for i = 1, R.ntok do
     local tok = R.tok[i]
-    if #tok + 3 <= 72 and text:find("{" .. tok .. "}", 1, true) then
+    if #tok + 3 <= 72 and split(text, tok) then
       local x, y, w, h = M.glyph_rect(font, text, tok, player, px, py, size, align)
       if x then
         R.hx, R.hy, R.hw, R.hh = x, y, w, h

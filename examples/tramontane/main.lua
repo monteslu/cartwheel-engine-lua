@@ -844,8 +844,16 @@ end
 
 -- a fleet is named by its colour, a person's or a computer's alike; a computer's level is a smaller word beside the
 -- name, never part of it
+local LEVEL = {} -- a level's word, asked once (the engine hands a new string every time)
 local function seat_level(side)
-  return G.m.cpu[side + 1] >= 0 and cw.shell_cpu_level_label(G.m.cpu[side + 1]) or ""
+  local level = G.m.cpu[side + 1]
+  if level < 0 then return "" end
+  local word = LEVEL[level]
+  if not word then
+    word = cw.shell_cpu_level_label(level)
+    LEVEL[level] = word
+  end
+  return word
 end
 
 -- a little ship mark for the HUD: a hull and a sail

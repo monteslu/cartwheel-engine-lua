@@ -44,7 +44,9 @@
  * lua.alloc_frames, lua.heap_kb, lua.arena_kb (how far into its private arena the Lua heap reaches: the same on
  * every run and backend, since Lua's addresses are), lua.signals (connections holding a Lua function now), lua.arena_overflow (pieces taken from the cart's heap once the
  * arena filled: 0 while every Lua address is the arena's), lua.errors, lua.jit_on, lua.jit_compiled,
- * lua.jit_failed, lua.jit_rejected, lua.jit_specialized, lua.jit_bails,
+ * lua.jit_failed, lua.jit_rejected, lua.jit_specialized, lua.jit_bails, host.lua.jit_emit_us and host.lua.jit_link_us (the
+ * time compiling has taken so far: the JIT writing its modules, the host linking them), host.lua.jit_max_us and
+ * host.lua.jit_max_fn (the longest single compile and the function it was),
  * lua.calls, lua.generation (1 at start, +1 per reload that took), lua.reloads,
  * lua.reverts, lua.error_shown (1 while the error panel is drawn), lua.error
  * (its text), host.lua.load_us (running the files at start), host.lua.compile_us
@@ -68,8 +70,14 @@
 #include "cwl.h"
 
 #ifdef LJIT
+#include "lstate.h" /* the stack's size and the call records (heap_held) */
 #include "ljit.h"
 void luaJ_getstats(int out[8]); /* patches/lua-wasm-jit */
+extern unsigned long long (*luaJ_clock)(void);
+void luaJ_gettimes(double out[3], const char **what);
+static unsigned long long jit_clock(void) { return cw_profile_now_ns(); }
+static float jit_emit_us, jit_link_us, jit_max_us; /* compiling so far: modules written, the host linking them; the longest one */
+static char jit_max_fn[160];
 #endif
 
 lua_State *cwl_L;
@@ -253,6 +261,7 @@ static void take_hook(lua_State *L, const char *name, int *ref) {
 }
 
 static size_t heap_bytes(void);
+static size_t heap_held(void);
 
 /* ── running the files, and going back ──────────────────────────────── */
 
@@ -403,7 +412,7 @@ static bool reload_all(char *err, size_t n) {
   error_text[0] = 0;
   last_error[0] = 0;
   lua_gc(L, LUA_GCCOLLECT, 0); /* the code before last goes now, not as steps during play */
-  heap_last = heap_bytes();
+  heap_last = heap_held();
   return true;
 }
 
@@ -430,8 +439,22 @@ static size_t heap_bytes(void) {
   return (size_t)lua_gc(cwl_L, LUA_GCCOUNT, 0) * 1024 + (size_t)lua_gc(cwl_L, LUA_GCCOUNTB, 0);
 }
 
+/* What the game's code holds: the Lua heap without the Lua stack and its call records. The collector shrinks both
+ * whenever it passes the main thread between frames (the stack is nearly empty then), and the next frame's calls grow
+ * them back. Counted as an allocation, that growth asked for a collector step every frame after any frame that
+ * really allocated, each of which shrank them again: a game that allocated once paid a step a frame for good
+ * (Tramontane on a person's turn: 704 bytes of stack and 110 to 220 of call records a frame). */
+static size_t heap_held(void) {
+  lua_State *L = cwl_L;
+  size_t all = heap_bytes(), own = (size_t)stacksize(L) * sizeof(StackValue) + (size_t)L->nci * sizeof(CallInfo);
+#ifdef CWL_GC_COUNT_STACK /* a control build: the stack's growth counts again */
+  own = 0;
+#endif
+  return all > own ? all - own : 0;
+}
+
 static void gc_after_frame(void) {
-  size_t now = heap_bytes();
+  size_t now = heap_held();
   if (now > heap_last) {
     cwl_st.alloc_frames++;
     int kb = (int)((now - heap_last) >> 10);
@@ -442,10 +465,10 @@ static void gc_after_frame(void) {
     cwl_st.gc_us_total += us;
     cwl_st.gc_us_last = us;
     if (us > cwl_st.gc_us_max) cwl_st.gc_us_max = us;
-    now = heap_bytes();
+    now = heap_held();
   }
   heap_last = now;
-  cwl_st.heap_kb = (float)now / 1024.0f;
+  cwl_st.heap_kb = (float)heap_bytes() / 1024.0f;
   cwl_arena_measure();
   arena_kb = (float)cwl_arena.reach / 1024.0f;
   arena_overflow = cwl_arena.overflow;
@@ -469,13 +492,13 @@ static void gc_mode(bool generational) {
   if (generational) lua_gc(cwl_L, LUA_GCGEN, 0, 0);
   else lua_gc(cwl_L, LUA_GCINC, 0, 0, 0);
   gc_gen = generational;
-  heap_last = heap_bytes(); /* changing the mode collects */
+  heap_last = heap_held(); /* changing the mode collects */
 }
 
 static void cmd_gc(int argc, const char **argv, cw_reply *r) {
   if (argc > 1 && !strcmp(argv[1], "collect")) {
     lua_gc(cwl_L, LUA_GCCOLLECT, 0);
-    heap_last = heap_bytes();
+    heap_last = heap_held();
   }
   if (argc > 1 && !strcmp(argv[1], "gen")) gc_mode(true);
   if (argc > 1 && !strcmp(argv[1], "inc")) gc_mode(false);
@@ -651,6 +674,14 @@ static void jit_fields(void) {
   cwl_st.jit_specialized = s[3];
   cwl_st.jit_bails = s[4];
   cwl_st.jit_bytes = s[5];
+  double t[3];
+  const char *what = "";
+  luaJ_gettimes(t, &what);
+  jit_emit_us = (float)t[0], jit_link_us = (float)t[1];
+  if ((float)t[2] != jit_max_us) {
+    jit_max_us = (float)t[2];
+    snprintf(jit_max_fn, sizeof jit_max_fn, "%s", what);
+  }
 #endif
 }
 
@@ -733,6 +764,13 @@ static void init(void *user) {
   cw_debug_i32("lua.jit_specialized", &cwl_st.jit_specialized);
   cw_debug_i32("lua.jit_bails", &cwl_st.jit_bails);
   cw_debug_i32("host.lua.jit_bytes", &cwl_st.jit_bytes);
+#ifdef LJIT
+  luaJ_clock = jit_clock;
+  cw_debug_f32("host.lua.jit_emit_us", &jit_emit_us);
+  cw_debug_f32("host.lua.jit_link_us", &jit_link_us);
+  cw_debug_f32("host.lua.jit_max_us", &jit_max_us);
+  cw_debug_bytes("host.lua.jit_max_fn", jit_max_fn, sizeof jit_max_fn);
+#endif
   cw_debug_command("lua_jit", "lua_jit [on|off]: the runtime JIT's switch (off: the interpreter alone)", cmd_jit);
   cw_debug_command("lua_gc", "lua_gc [collect|reset|gen|inc]: the Lua heap; collect runs a full collection, reset clears the longest step, gen and inc switch the collector between generational and incremental", cmd_gc);
   cw_debug_command("lua_frames", "lua_frames [n]: the frame period and the time in the game's hooks over the last n frames (median, 95th percentile)", cmd_frames);
@@ -769,7 +807,7 @@ static void init(void *user) {
   }
   /* what loading made and dropped goes now, under the loading screen, not as steps during play */
   lua_gc(L, LUA_GCCOLLECT, 0);
-  heap_last = heap_bytes();
+  heap_last = heap_held();
   gc_after_frame();
   jit_fields();
 }
