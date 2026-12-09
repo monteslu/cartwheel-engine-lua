@@ -7,6 +7,7 @@ match.lua
 art.lua
 sound.lua
 tips.lua
+grounding.lua
 boardkit/bk_game.lua
 boardkit/bk_match.lua
 boardkit/bk_cpu.lua

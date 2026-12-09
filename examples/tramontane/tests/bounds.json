@@ -1,0 +1,6 @@
+{
+  "rules": {
+    "perft_ratio_max": 60,
+    "note": "tests/rules.mjs: the Lua rules' move tree time over the C rules', the plain interpreter in WebAssembly under Node against a native C program. Measured about 12 on the machine it was written on; the bound is loose on purpose (two different runtimes on a shared CI machine) and catches a rules port or a Lua build gone several times slower."
+  }
+}

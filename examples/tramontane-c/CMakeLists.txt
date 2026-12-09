@@ -1,9 +1,14 @@
 # Tramontane in C: the board game the Lua port (../tramontane) is a source port of, copied from
 # cartwheel-boardgames at the commit SOURCE names, with the board-game kit it is built on (boardkit/).
 # ../../build.sh builds it.
-#   tramontane_c        the game
-#   tramontane_c_auto   the self-playing cart (two computer seats, rematches by itself)
-#   tramontane_c_test_rules   the rules tests (native only)
+#   tramontane        the game
+#   tramontane_auto   the self-playing cart (two computer seats, rematches by itself)
+#   tramontane_test_rules   the rules tests (native only)
+#   tramontane_trace        the rules played through random games, a line a position (native only; the Lua rules must
+#                           print the same: ../tramontane/tests/rules.mjs)
+# The apps carry the names the Lua port's carts have, so one set of checks (../tramontane/tests) runs either build.
+# The game's sources are as copied (SOURCE); harness.c is this repository's: it times the game's hooks and adds the
+# grounding check, round the game, as the Lua player and the Lua port have them.
 cmake_minimum_required(VERSION 3.20)
 project(tramontane_c C CXX)
 find_package(cartwheel REQUIRED CONFIG)
@@ -24,12 +29,17 @@ function(tm_add_app name)
   target_compile_options(${name} PRIVATE "SHELL:-include ${KIT}/bk_audit.h")
 endfunction()
 
-tm_add_app(tramontane_c SOURCES ${TM_SRC} ASSETS ${TM_ASSETS} TITLE "Tramontane")
-tm_add_app(tramontane_c_auto SOURCES ${TM_SRC} ASSETS ${TM_ASSETS} TITLE "Tramontane Self-Playing")
-target_compile_definitions(tramontane_c_auto PRIVATE TRAMONTANE_AUTO=1)
+set(TM_HARNESS harness.c ${CMAKE_CURRENT_SOURCE_DIR}/../../deps/cartwheel-starter/src/grounding.c)
+tm_add_app(tramontane SOURCES ${TM_SRC} ${TM_HARNESS} ASSETS ${TM_ASSETS} TITLE "Tramontane")
+tm_add_app(tramontane_auto SOURCES ${TM_SRC} ${TM_HARNESS} ASSETS ${TM_ASSETS} TITLE "Tramontane Self-Playing")
+target_compile_definitions(tramontane_auto PRIVATE TRAMONTANE_AUTO=1)
+set_source_files_properties(src/main.c PROPERTIES COMPILE_DEFINITIONS cw_scene_app=harness_scene_app)
 
 if(NOT CW_CART)
-  add_executable(tramontane_c_test_rules tests/test_rules.c src/rules.c ${KIT_RULES})
-  target_include_directories(tramontane_c_test_rules PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src)
-  target_link_libraries(tramontane_c_test_rules PRIVATE cartwheel m)
+  add_executable(tramontane_test_rules tests/test_rules.c src/rules.c ${KIT_RULES})
+  target_include_directories(tramontane_test_rules PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_link_libraries(tramontane_test_rules PRIVATE cartwheel m)
+  add_executable(tramontane_trace tests/trace.c src/rules.c ${KIT_RULES})
+  target_include_directories(tramontane_trace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_link_libraries(tramontane_trace PRIVATE cartwheel m)
 endif()

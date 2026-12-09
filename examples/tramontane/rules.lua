@@ -22,6 +22,9 @@
 -- after each ply, ply p at hist[p + 1]). Every number is the one the C rules hold, so a move, a key and a value are
 -- the same in both games.
 local bk = require "boardkit.bk_game"
+-- A control for the checks only (tramontane_rulectl_auto packs tests/fixtures/rule_control.lua): one rule changed,
+-- which a comparison with the C game must catch
+local RULE_CONTROL = pcall(require, "tests.fixtures.rule_control")
 
 local R = {}
 local N, CELLS, CARDS, MAX_PLY, MAX_MOVES = 5, 25, 16, 200, 48
@@ -78,16 +81,21 @@ local function target(side, card, arrow, from)
 end
 R.target = target
 
--- The same answers as a table, worked out once (the C game computes them at every call, which costs it nothing):
--- TGT[((side * 16 + card) * 4 + arrow) * 25 + from + 1], and each wind's arrow count at WN[card + 1].
-local TGT, WN = {}, {}
+-- The same answers as tables, worked out once (the C game computes them at every call, which costs it little; a
+-- table read is what is cheap in Lua): REACH[(side * 16 + card) * 25 + from + 1] is the list of squares that wind
+-- takes a ship of that side to from that square, in the wind's arrow order, the arrows that leave the chart left out.
+-- The rules below walk these lists where the C rules loop over a wind's arrows and skip the ones off the chart: the
+-- same squares in the same order.
+local REACH = {}
 for side = 0, 1 do
   for card = 0, CARDS - 1 do
-    WN[card + 1] = WINDS[card + 1].n
-    for arrow = 0, 3 do
-      for from = 0, CELLS - 1 do
-        TGT[((side * 16 + card) * 4 + arrow) * 25 + from + 1] = arrow < WINDS[card + 1].n and target(side, card, arrow, from) or -1
+    for from = 0, CELLS - 1 do
+      local list = {}
+      for arrow = 0, WINDS[card + 1].n - 1 do
+        local to = target(side, card, arrow, from)
+        if to >= 0 then list[#list + 1] = to end
       end
+      REACH[(side * 16 + card) * 25 + from + 1] = list
     end
   end
 end
@@ -107,8 +115,9 @@ for _, what in ipairs{ 1, 2, 3, 4, 10, 11, 20 } do
   for where = 0, 255 do ZOB[what * 256 + where + 1] = mix64(what * 977 + where * 31 + 12345) end
 end
 
+local TO_MOVE_KEY = 0x5bd1e9955bd1e995
 local function compute_key(s)
-  local k = s.to_move ~= 0 and 0x5bd1e9955bd1e995 or 0
+  local k = s.to_move ~= 0 and TO_MOVE_KEY or 0
   local cell, hand = s.cell, s.hand
   for i = 1, CELLS do
     local c = cell[i]
@@ -206,27 +215,34 @@ function R.move_to(m) return (m >> 24) & 0xff end
 function R.move_took(m) return (m >> 32) & 0xff end
 function R.move_captured(m) return (m >> 40) & 0xff end
 
+local move_ships = {}
 function R.moves(s, out)
   if s.result ~= ONGOING then return 0 end
   if s.dealt < 5 then error("tramontane: moves asked during the deal") end
   local n, me, cell, hand = 0, s.to_move, s.cell, s.hand
   local tail = s.side << 32 | (s.irrev & 0xff) << 48
+  -- the fleet's ships, by square, found once for both winds
+  local ships, k = move_ships, 0
+  for from = 0, CELLS - 1 do
+    if OWN[cell[from + 1] + 1] == me then
+      k = k + 1
+      ships[k] = from
+    end
+  end
   for j = 1, 2 do
     local card = hand[me * 2 + j]
-    local wn, base = WN[card + 1], (me * 16 + card) * 100
+    local base = (me * 16 + card) * 25 + 1
     local head = MOVE_SAIL | card << 8 | tail
-    for from = 0, CELLS - 1 do
-      if OWN[cell[from + 1] + 1] == me then
-        for a = 0, wn - 1 do
-          local to = TGT[base + a * 25 + from + 1]
-          if to >= 0 then
-            local c = cell[to + 1]
-            if OWN[c + 1] ~= me then
-              if n >= MAX_MOVES then error("tramontane: more moves than " .. MAX_MOVES) end
-              n = n + 1
-              out[n] = head | from << 16 | to << 24 | c << 40
-            end
-          end
+    for i = 1, k do
+      local from = ships[i]
+      local reach = REACH[base + from]
+      for a = 1, #reach do
+        local to = reach[a]
+        local c = cell[to + 1]
+        if OWN[c + 1] ~= me then
+          if n >= MAX_MOVES then error("tramontane: more moves than " .. MAX_MOVES) end
+          n = n + 1
+          out[n] = head | from << 16 | to << 24 | c << 40
         end
       end
     end
@@ -312,25 +328,33 @@ function R.apply(s, m)
     deal_apply(s, card)
     return
   end
-  local me, cell = s.to_move, s.cell
+  -- The key is the C rules' key (compute_key above: every ship and wind's number XORed together). The C rules work it
+  -- out again from the whole position after every move; here only what the move changed is XORed in and out, which
+  -- gives the same number (tests/rules.mjs prints it for every position of both).
+  local me, cell, key = s.to_move, s.cell, s.key ~ TO_MOVE_KEY
   if kind == MOVE_SAIL then
     local from, to = (m >> 16) & 0xff, (m >> 24) & 0xff
     local cap, mover = cell[to + 1], cell[from + 1]
     cell[to + 1] = mover
     cell[from + 1] = EMPTY
+    key = key ~ ZOB[mover * 256 + from + 1] ~ ZOB[mover * 256 + to + 1]
+    if cap ~= 0 then
+      key = key ~ ZOB[cap * 256 + to + 1]
+      s.irrev = RULE_CONTROL and s.ply or s.ply + 1
+    end
     if cap == FLAG0 or cap == FLAG1 then s.result = me ~= 0 and WIN1 or WIN0
     elseif (mover == FLAG0 or mover == FLAG1) and to == (me == 0 and 22 or 2) then s.result = me ~= 0 and WIN1 or WIN0 end
-    if cap ~= 0 then s.irrev = s.ply + 1 end
   end
   -- the wind used waits at the side; the waiting one joins the hand
-  local h, at = s.hand, me * 2 + 1
-  if h[at] == card then h[at] = s.side else h[at + 1] = s.side end
+  local h, at, waited = s.hand, me * 2 + 1, s.side
+  if h[at] == card then h[at] = waited else h[at + 1] = waited end
   if h[at] > h[at + 1] then h[at], h[at + 1] = h[at + 1], h[at] end
+  local hk = (10 + me) * 256 + 1
+  key = key ~ ZOB[hk + card] ~ ZOB[hk + waited] ~ ZOB[20 * 256 + waited + 1] ~ ZOB[20 * 256 + card + 1]
   s.side = card
   s.to_move = me ~ 1
   local ply = s.ply + 1
   s.ply = ply
-  local key = compute_key(s)
   s.key = key
   s.hist[ply + 1] = key & 0xffffffff
   local reps = count_reps(s) & 0xff
@@ -353,14 +377,20 @@ function R.undo(s, m)
   if h[at] == took then h[at] = card else h[at + 1] = card end
   if h[at] > h[at + 1] then h[at], h[at + 1] = h[at + 1], h[at] end
   s.side = took
+  -- the key: what the move XORed in and out, XORed back (as in apply)
+  local hk = (10 + me) * 256 + 1
+  local key = s.key ~ TO_MOVE_KEY ~ ZOB[hk + card] ~ ZOB[hk + took] ~ ZOB[20 * 256 + took + 1] ~ ZOB[20 * 256 + card + 1]
   if kind == MOVE_SAIL then
     local from, to, cell = (m >> 16) & 0xff, (m >> 24) & 0xff, s.cell
-    cell[from + 1] = cell[to + 1]
-    cell[to + 1] = (m >> 40) & 0xff
+    local mover, cap = cell[to + 1], (m >> 40) & 0xff
+    cell[from + 1] = mover
+    cell[to + 1] = cap
+    key = key ~ ZOB[mover * 256 + from + 1] ~ ZOB[mover * 256 + to + 1]
+    if cap ~= 0 then key = key ~ ZOB[cap * 256 + to + 1] end
   end
   s.irrev = (m >> 48) & 0xff
   s.result = ONGOING
-  s.key = compute_key(s)
+  s.key = key
   s.reps = count_reps(s) & 0xff
 end
 
@@ -374,20 +404,23 @@ end
 
 -- the evaluation
 
--- the squares side `p` attacks with its two winds (bit per square), and how many sails it has
-local function attacks(s, p)
-  local bits, c, cell, hand = 0, 0, s.cell, s.hand
+-- The C rules scan the chart for each thing they ask (each fleet's sails, each ship's worth, where a flagship is). The
+-- chart is scanned once here, into each fleet's list of ships, and every question walks the lists: the same sums of
+-- the same whole numbers, in another order.
+local ships0, ships1 = {}, {}
+
+-- the squares a fleet attacks with its two winds (bit per square), and how many sails it has
+local function attacks(cell, hand, p, ships, n)
+  local bits, c = 0, 0
   for j = 1, 2 do
-    local card = hand[p * 2 + j]
-    local wn, base = WN[card + 1], (p * 16 + card) * 100
-    for from = 0, CELLS - 1 do
-      if OWN[cell[from + 1] + 1] == p then
-        for a = 0, wn - 1 do
-          local to = TGT[base + a * 25 + from + 1]
-          if to >= 0 and OWN[cell[to + 1] + 1] ~= p then
-            bits = bits | 1 << to
-            c = c + 1
-          end
+    local base = (p * 16 + hand[p * 2 + j]) * 25 + 1
+    for i = 1, n do
+      local reach = REACH[base + ships[i]]
+      for a = 1, #reach do
+        local to = reach[a]
+        if OWN[cell[to + 1] + 1] ~= p then
+          bits = bits | 1 << to
+          c = c + 1
         end
       end
     end
@@ -395,15 +428,14 @@ local function attacks(s, p)
   return bits, c
 end
 
--- can the flagship of p reach the other harbour with one of its winds right now
-local function harbour_threat(s, p)
-  local f, h = flag_at(s, p), p == 0 and 22 or 2
-  if f < 0 or OWN[s.cell[h + 1] + 1] == p then return false end
+-- can the flagship of p (on square f, -1 sunk) reach the other harbour with one of its winds right now
+local function harbour_threat(cell, hand, p, f)
+  local h = p == 0 and 22 or 2
+  if f < 0 or OWN[cell[h + 1] + 1] == p then return false end
   for j = 1, 2 do
-    local card = s.hand[p * 2 + j]
-    local base = (p * 16 + card) * 100
-    for a = 0, WN[card + 1] - 1 do
-      if TGT[base + a * 25 + f + 1] == h then return true end
+    local reach = REACH[(p * 16 + hand[p * 2 + j]) * 25 + f + 1]
+    for a = 1, #reach do
+      if reach[a] == h then return true end
     end
   end
   return false
@@ -422,44 +454,64 @@ function R.evaluate(s, sc)
     else sc[1], sc[2] = -w, w end
     return
   end
-  local att0, mob0 = attacks(s, 0)
-  local att1, mob1 = attacks(s, 1)
-  local me, cell = s.to_move, s.cell
-  local them = me ~ 1
-  local v0, v1 = 3 * mob0, 3 * mob1
+  local me, cell, hand = s.to_move, s.cell, s.hand
+  local n0, n1, f0, f1 = 0, 0, -1, -1
   for i = 0, CELLS - 1 do
     local c = cell[i + 1]
     if c ~= 0 then
-      local p = OWN[c + 1]
-      local x, y = i % N, i // N
-      local v
-      local bit = 1 << i
-      local att_them, att_own
-      if p == 0 then att_them, att_own = att1, att0 else att_them, att_own = att0, att1 end
-      if c == FLAG0 or c == FLAG1 then
-        local h = p == 0 and 22 or 2
-        local dx, dy = h % N - x, h // N - y
-        if dx < 0 then dx = -dx end
-        if dy < 0 then dy = -dy end
-        v = -5 * (dx + dy)
-        if att_them & bit ~= 0 and p == me then v = v - 45 end -- in danger with the move to answer it
+      if c <= FLAG0 then
+        n0 = n0 + 1
+        ships0[n0] = i
+        if c == FLAG0 then f0 = i end
       else
-        local fwd = p ~= 0 and 4 - y or y
-        v = 100 + 3 * fwd
-        if x >= 1 and x <= 3 and y >= 1 and y <= 3 then v = v + 6 end
-        -- a cutter the other side can sink, with nothing of ours covering the square
-        if att_them & bit ~= 0 and att_own & bit == 0 then v = v - (p == me and 12 or 40) end
+        n1 = n1 + 1
+        ships1[n1] = i
+        if c == FLAG1 then f1 = i end
       end
-      if p == 0 then v0 = v0 + v else v1 = v1 + v end
+    end
+  end
+  local att0, mob0 = attacks(cell, hand, 0, ships0, n0)
+  local att1, mob1 = attacks(cell, hand, 1, ships1, n1)
+  local v0, v1 = 3 * mob0, 3 * mob1
+  for i = 1, n0 do
+    local sq = ships0[i]
+    local x, y, bit = sq % N, sq // N, 1 << sq
+    if sq == f0 then
+      local dx = 2 - x -- to Cobalt's harbour, square 22
+      if dx < 0 then dx = -dx end
+      v0 = v0 - 5 * (dx + 4 - y)
+      if att1 & bit ~= 0 and me == 0 then v0 = v0 - 45 end -- in danger with the move to answer it
+    else
+      v0 = v0 + 100 + 3 * y
+      if x >= 1 and x <= 3 and y >= 1 and y <= 3 then v0 = v0 + 6 end
+      -- a cutter the other side can sink, with nothing of ours covering the square
+      if att1 & bit ~= 0 and att0 & bit == 0 then v0 = v0 - (me == 0 and 12 or 40) end
+    end
+  end
+  for i = 1, n1 do
+    local sq = ships1[i]
+    local x, y, bit = sq % N, sq // N, 1 << sq
+    if sq == f1 then
+      local dx = 2 - x -- to Crimson's harbour, square 2
+      if dx < 0 then dx = -dx end
+      v1 = v1 - 5 * (dx + y)
+      if att0 & bit ~= 0 and me == 1 then v1 = v1 - 45 end
+    else
+      v1 = v1 + 100 + 3 * (4 - y)
+      if x >= 1 and x <= 3 and y >= 1 and y <= 3 then v1 = v1 + 6 end
+      if att0 & bit ~= 0 and att1 & bit == 0 then v1 = v1 - (me == 1 and 12 or 40) end
     end
   end
   -- the side to move wins at once when it can sink the flagship or reach the harbour
-  local tf = flag_at(s, them)
-  local att_me = me == 0 and att0 or att1
-  local bonus_me, bonus_them = 8, 0 -- tempo
-  if (tf >= 0 and att_me & (1 << tf) ~= 0) or harbour_threat(s, me) then bonus_me = bonus_me + 5000
-  elseif harbour_threat(s, them) then bonus_them = 120 end -- a threat that must be met
-  if me == 0 then v0, v1 = v0 + bonus_me, v1 + bonus_them else v1, v0 = v1 + bonus_me, v0 + bonus_them end
+  if me == 0 then
+    if (f1 >= 0 and att0 & (1 << f1) ~= 0) or harbour_threat(cell, hand, 0, f0) then v0 = v0 + 5000
+    elseif harbour_threat(cell, hand, 1, f1) then v1 = v1 + 120 end -- a threat that must be met
+    v0 = v0 + 8 -- tempo
+  else
+    if (f0 >= 0 and att1 & (1 << f0) ~= 0) or harbour_threat(cell, hand, 1, f1) then v1 = v1 + 5000
+    elseif harbour_threat(cell, hand, 0, f0) then v0 = v0 + 120 end
+    v1 = v1 + 8
+  end
   sc[1] = v0 - v1
   sc[2] = v1 - v0
 end

@@ -113,6 +113,23 @@ luac_wasm() {
   echo "$out"
 }
 
+# luarun_wasm: a plain interpreter of the player's Lua (tools/luarun/main.c as a WASI program) that tools/luarun.mjs
+# runs under Node: build/tools/luarun.wasm. A game's Lua that needs no engine (its rules) runs with it, with no GPU.
+luarun_wasm() {
+  local lua out="$ROOT/build/tools/luarun.wasm" cc="$SDKS/cart-wgpu/deps/wasi-sdk/bin/clang" f srcs=()
+  lua="$(lua_src)"
+  if [ ! -f "$out" ] || [ "$ROOT/tools/luarun/main.c" -nt "$out" ] || [ "$lua/.version" -nt "$out" ]; then
+    mkdir -p "$(dirname "$out")"
+    for f in lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes lparser lstate lstring ltable ltm lundump lvm lzio lauxlib \
+             lbaselib ltablib lstrlib lmathlib lutf8lib; do
+      srcs+=("$lua/vendor/lua/src/$f.c")
+    done
+    "$cc" --target=wasm32-wasip1 -O2 -mllvm -wasm-enable-sjlj -Dl_signalT=int -D_WASI_EMULATED_PROCESS_CLOCKS -w -I"$lua/vendor/lua/src" -I"$lua/runtime/jit" \
+      "$ROOT/tools/luarun/main.c" "${srcs[@]}" -lsetjmp -lwasi-emulated-process-clocks -o "$out"
+  fi
+  echo "$out"
+}
+
 # engine_tables: the program tables the engine release ships beside its samples, templates and games (each a
 # manifest of states and the C generated from it for this release): deps/cartwheel-engine-tables. Only those files
 # are unpacked from the engine's source archive. The prebuilt player links them (cmake/player.cmake).

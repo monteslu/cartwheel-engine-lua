@@ -109,6 +109,9 @@ of it.
 | `examples/bench/` | the binding benchmarks: the same loops in Lua and in C |
 | `examples/bindtest/` | the binding test: calls from every header family, in Lua and in C |
 | `examples/lanterntrail-c-timed/` | the C starter game with its hooks timed, to measure the Lua port against |
+| `examples/tramontane/` | a board game in Lua: Tramontane, a source port of the C game beside it (two fleets, sixteen wind cards, computer seats that think with the engine's game-tree search over rules written in Lua), with the board-game kit it is built on in Lua (`boardkit/`) and the game's checks (`tests/run.mjs`): the same checks run either build, and the Lua game's state hash is the C game's frame for frame |
+| `examples/tramontane-c/` | the same game in C, copied from cartwheel-boardgames at a recorded commit (`SOURCE`), with its kit: what the Lua port is checked and timed against |
+| `tools/luarun.mjs` | a game's Lua that needs no engine (its rules) run by the player's own Lua as a plain interpreter under Node: checks with no GPU |
 | `tools/dev.mjs` | the dev loop: run a game and keep it in step with its files as they are saved ([docs/dev-loop.md](docs/dev-loop.md)) |
 | `tools/` | `probe.mjs`, `measure.mjs`, `bench.mjs`, `dev-measure.mjs`: runs through the romdev server; `luac.mjs`: Lua source to bytecode for a release pack |
 | `patches/wasmcart-native/` | the request file a running native player follows (`--debug-file`), for the dev loop there; `scripts/native-player.sh` builds a player with it |
@@ -146,6 +149,8 @@ node tests/run.mjs static   # generated files current, coverage and its controls
 node tests/run.mjs gpu      # through romdev: the Lua game plays the C game, the bindings answer as C does
 node tests/run.mjs bench    # through romdev, release carts: the boundary-cost gate and its control
 node tests/run.mjs packed   # through romdev: a game never compiled draws everything on the release player
+node examples/tramontane/tests/run.mjs static   # the board game, C and Lua side by side, no GPU: rules, their speed, prompts
+node examples/tramontane/tests/run.mjs gpu      # through romdev, both builds: the same game state, the game's gates, contrast, flashes, grounding
 ```
 
 Moving to another engine release: change the engine's pins in `scripts/deps.lock` (every SDK, the API data, the

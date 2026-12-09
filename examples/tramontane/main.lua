@@ -33,6 +33,7 @@ local bk_card = require "boardkit.bk_card"
 local bk_contrast = require "boardkit.bk_contrast"
 local bk_rules = require "boardkit.bk_rules"
 local bk_shell = require "boardkit.bk_shell"
+require "grounding" -- the `grounding` debug command (does anything float?), as the starter game has it
 local AUTO = pcall(require, "auto") -- tramontane_auto packs auto.lua: two CPU seats, rematches by itself
 local min, max, abs, sin, exp, sqrt, floor = math.min, math.max, math.abs, math.sin, math.exp, math.sqrt, math.floor
 
@@ -559,7 +560,8 @@ local function say_move(s, m)
   return string.format("%s's %s sailed on %s", me, what, wind)
 end
 
--- the debug fields the checks read
+-- the debug fields the checks read. In C they are the game's own memory, read whenever a check looks; here they are
+-- written once a frame, at the end of render (which runs on every screen, the menus too), and after a debug command.
 function publish()
   local c, m = G.cells, G.m
   local st, set = m.st, cw.debug_set
@@ -633,7 +635,6 @@ function fixed_update(dt)
   if G.fresh then G.fresh = false end
   G.ticks = G.ticks + 1
   G.state_hash = match.hash(m)
-  publish()
 end
 
 -- the sounds: what changed since the last frame (sound.lua makes them)
@@ -1065,6 +1066,7 @@ function render()
   draw_tips(hud and G.m.help == 0 and G.m.phase ~= PH_OVER, dt)
   r2d.finish()
   cw.shell_draw()
+  publish()
 end
 
 -- init
@@ -1169,6 +1171,7 @@ local function build_scene()
 end
 
 function init()
+  local t0 = cw.clock()
   local d = { title = "Tramontane", subtitle = "sail by the winds you hold", max_players = 2, cpu_seats = true, hot_seats = true,
               start = function(players) G.start(players) end, pause_items = { "How to play" },
               pause_item = function(index) if index == 0 then G.m.help, G.help_page = 1, 0 end end }
@@ -1179,8 +1182,11 @@ function init()
   cw.input_pointer_channel(true)
   match.bind_actions(G.act)
   tips.init(G.act)
+  local t1 = cw.clock()
   build_scene()
+  local t2 = cw.clock()
   sound.init()
+  local t3 = cw.clock()
   R.init_dealt(G.m.st, 0, 1, 2, 3, 4)
   ships_from_state(G.m.st)
   local c, field = {}, cw.debug_field
@@ -1199,6 +1205,11 @@ function init()
   G.cells = c
   cw.debug_set(c.pick_px, G.pick_px)
   cw.debug_set(c.pick_code, G.pick_code)
+  -- how long the start took, on the host's clock (host.*: never compared between runs): all of init, the scene (the
+  -- ships, the chart and the table built in code) and the sounds (synthesised). The C build's harness times its init.
+  cw.debug_set(field("host.game.us_init_scene", "f32"), (t2 - t1) * 1e6)
+  cw.debug_set(field("host.game.us_init_sound", "f32"), (t3 - t2) * 1e6)
+  cw.debug_set(field("host.game.us_init", "f32"), (cw.clock() - t0) * 1e6)
   cw.debug_command("setup", "setup moves|pass: go on from a test position, Crimson to choose (moves: sail, sink or reach the harbour; pass: only a pass)",
                    function(name) return persist.tm_cmd_setup(name) end)
   cw.debug_command("replay", "replay: replay the match from its start out of its own recording, then compare (game.replay_match)",

@@ -1,0 +1,42 @@
+{
+  "note": "Every screen the player reads, for the engine's text-size check (the SDK's tools/check-text.mjs, run by tests/run.mjs text): each run ends on that screen. The game's small print (a computer seat's level beside its fleet's name, the line that says what the last move was, a tooltip's look closer line) is listed as secondary: held to the smallest floor (18 px at 1080 lines), not the body floor. The C game draws them at the same sizes.",
+  "app": "tramontane",
+  "screens": [
+    {
+      "name": "title",
+      "frames": 120
+    },
+    {
+      "name": "how-to-card",
+      "frames": 70,
+      "env": {
+        "TRAMONTANE_SEATS": "p:c1",
+        "TRAMONTANE_SEED": "2026"
+      }
+    },
+    {
+      "name": "a-persons-turn",
+      "frames": 150,
+      "env": {
+        "TRAMONTANE_SEATS": "p:c1",
+        "TRAMONTANE_SEED": "2026"
+      },
+      "input": "../../tramontane/tests/input/close-card.json"
+    },
+    {
+      "name": "computers-play",
+      "app": "tramontane_auto",
+      "frames": 300
+    },
+    {
+      "name": "result",
+      "app": "tramontane_auto",
+      "frames": 950
+    }
+  ],
+  "secondary": [
+    "^(Easy|Normal|Hard)$",
+    " sailed on | gave up ",
+    "look closer$"
+  ]
+}

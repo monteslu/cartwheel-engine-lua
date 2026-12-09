@@ -25,18 +25,28 @@ jobs:
         with:
           node-version: 22
       - name: Tools the build needs
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+        # (the GL libraries: a C game's rules tests link the engine's native library)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build libgles2 libgles-dev libegl1 libegl-mesa0 libgl1-mesa-dri
       - name: The pinned dependencies (the engine SDK and its toolchain, Lua, three.c)
         uses: actions/cache@v4
         with:
           path: deps
           key: deps-${{ hashFiles('scripts/deps.lock', 'patches/**') }}
-      - name: Build the dev player and the carts
+      - name: Build the dev player and the Lua carts
         run: ONLY=lua ./build.sh
+      # the C games the Lua ports are measured against, on the same engine release: an engine release that breaks
+      # either side stops here
+      - name: Build the C games beside them
+        run: ONLY=c ./build.sh
       - name: Static checks (generated bindings and docs current, coverage, the pack tool, the release rules, each with its controls)
         run: node tests/run.mjs static
       - name: The arena under a random load, with sanitizers, and its control
         run: scripts/test-arena.sh
+      # Tramontane, the board game, in C and in Lua side by side, with no GPU: the C rules tests, the Lua rules against
+      # the C rules position by position over random games (control: one rule changed), a move tree counted and timed
+      # in both (the Lua time over the C time under a bound), no button named in either's text
+      - name: Tramontane, C and Lua side by side (rules, speed of the rules, prompts)
+        run: node examples/tramontane/tests/run.mjs static
       - name: Pack the games a maker starts from, as a release packs them
         run: |
           mkdir -p ci-out
@@ -44,6 +54,9 @@ jobs:
           node tools/pack.mjs templates/starter --release --player ci-out/player-dev.wasc -o ci-out/starter.wasc
           node tools/pack.mjs examples/glowyard --release --player ci-out/player-dev.wasc -o ci-out/glowyard.wasc
           node tools/pack.mjs examples/lanterntrail -o ci-out/lanterntrail-dev.wasc
+          cp examples/tramontane/build/cart-wgpu/carts/tramontane.wasc ci-out/tramontane-lua-dev.wasc
+          cp examples/tramontane-c/build/cart-wgpu/carts/tramontane.wasc ci-out/tramontane-c-dev.wasc
+          cp examples/tramontane/out/rules.json ci-out/tramontane-rules.json
           (cd ci-out && sha256sum starter.wasc glowyard.wasc > packs.sha256)
       - uses: actions/upload-artifact@v4
         with:

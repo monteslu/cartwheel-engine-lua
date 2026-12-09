@@ -2,7 +2,8 @@
 # Build the player cart (examples/lanterntrail/build/cart-wgpu/carts/player.wasc, copied to build/player/ for the
 # tools) and Lantern Trail in Lua packed onto it (carts/lanterntrail.wasc and
 # lanterntrail_auto.wasc) and, for measuring against, the same game in C from
-# the pinned starter (deps/cartwheel-starter/build/cart-wgpu/carts/). The
+# the pinned starter (deps/cartwheel-starter/build/cart-wgpu/carts/); and Tramontane, a board game, in Lua
+# (examples/tramontane) and in C (examples/tramontane-c), each beside the other. The
 # first run fetches the engine SDK (and its API data), Lua with the JIT, and the starter. The bindings the player
 # compiles (player/gen/) are generated and checked in: a build stops when they are stale (node tools/gen-bindings.mjs
 # writes them again).
@@ -21,6 +22,7 @@ lua_src >/dev/null
 engine_tables >/dev/null # the program tables the prebuilt player links
 three_src >/dev/null     # three.c (its runtime program builder), quickjs-ng and three.js
 luac=$(luac_wasm) # a release packs bytecode
+luarun_wasm >/dev/null # the plain interpreter the checks that need no GPU run a game's rules with
 api_json >/dev/null
 node "$ROOT/tools/gen-bindings.mjs" --check >/dev/null || { node "$ROOT/tools/gen-bindings.mjs" --check; exit 1; }
 st=$(starter)
@@ -49,6 +51,18 @@ if [ "${ONLY:-lua}" = lua ] || [ -z "${ONLY:-}" ]; then
     mv -f "$ROOT/build/player/player-$kind.wasc.tmp" "$ROOT/build/player/player-$kind.wasc"
     echo "the $kind player: build/player/player-$kind.wasc"
   fi
+  # Tramontane, the board game, in Lua: packed onto the tree's player as anyone's game is (tools/pack.mjs, no compile)
+  tm="$ROOT/examples/tramontane"
+  mode=""
+  [ -n "${RELEASE:-}" ] && [[ "${CMAKE_ARGS:-}" != *CWL_BYTECODE=OFF* ]] && mode="--release --luac $luac"
+  # (tramontane_rulectl_auto: the self-playing game with one rule changed, the control of the comparison with C)
+  for app in tramontane tramontane_auto tramontane_rulectl_auto; do
+    roots=roots.txt; [ "$app" = tramontane_auto ] && roots=roots_auto.txt; [ "$app" = tramontane_rulectl_auto ] && roots=roots_rulectl.txt
+    # shellcheck disable=SC2086
+    node "$ROOT/tools/pack.mjs" "$tm" --roots $roots --name $app -o "$tm/$tree/cart-wgpu/carts/$app.wasc" \
+      --player "$game/$tree/cart-wgpu/carts/player.wasc" --cwpack "$native/bin/cwpack" --work "$tm/$tree/packs/$app" -q $mode
+  done
+  echo "built examples/tramontane/$tree/cart-wgpu/carts/tramontane.wasc and tramontane_auto.wasc (Lua)"
   # the binding benchmarks: the same loops in Lua and in C
   # shellcheck disable=SC2086
   configure_cart "$ROOT/examples/bench" ${CMAKE_ARGS:-}
@@ -82,4 +96,8 @@ if [ "${ONLY:-c}" = c ] || [ -z "${ONLY:-}" ]; then
   configure_cart "$ROOT/examples/lanterntrail-c-timed"
   ninja -C "$ROOT/examples/lanterntrail-c-timed/$tree/cart-wgpu"
   echo "built deps/cartwheel-starter/$tree/cart-wgpu/carts/lanterntrail.wasc (C)"
+  # Tramontane in C (examples/tramontane-c: the board game the Lua port is measured against)
+  configure_cart "$ROOT/examples/tramontane-c"
+  ninja -C "$ROOT/examples/tramontane-c/$tree/cart-wgpu"
+  echo "built examples/tramontane-c/$tree/cart-wgpu/carts/tramontane.wasc and tramontane_auto.wasc (C)"
 fi

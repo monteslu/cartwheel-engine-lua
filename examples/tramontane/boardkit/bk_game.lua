@@ -49,8 +49,9 @@ end
 -- a seed from two values (a match seed and a seat, a state hash): the engine's hash over both, as the C kit mixes them
 function M.seed_mix(a, b) return cw.hash_bytes(string.pack("<i8i8", a, b), 0x6b6974) end
 
--- The game the engine's search takes, and begin(state): call begin with the state a search is about to start from
--- (cw.search_start's own argument is then any block: the search copies "from it" through copy, which reads `state`).
+-- The game the engine's search takes, and begin(state): call begin with the state a search is about to start from.
+-- cw.search_start's own argument is then any block: the search asks about it and copies from it through these
+-- functions, and a block they have not seen before is that state.
 function M.search_game(g)
   local poke = cw.poke
   local mirror, pool, root = {}, {}, nil
@@ -72,25 +73,25 @@ function M.search_game(g)
       copy(d, mirror[src] or root)
     end,
     moves = function(p, out, cap)
-      local n = moves(mirror[p], mv)
+      local n = moves(mirror[p] or root, mv)
       if n > cap then error("bk_game: more moves than the search takes") end
       poke(out, "i64", 0, mv, n)
       return n
     end,
-    apply = function(p, m) apply(mirror[p], m) end,
-    turn = function(p) return turn(mirror[p]) end,
-    terminal = function(p) return terminal(mirror[p]) end,
+    apply = function(p, m) apply(mirror[p] or root, m) end,
+    turn = function(p) return turn(mirror[p] or root) end,
+    terminal = function(p) return terminal(mirror[p] or root) end,
     evaluate = function(p, score)
-      evaluate(mirror[p], sc)
+      evaluate(mirror[p] or root, sc)
       poke(score, "f32", 0, sc, players)
     end,
-    hash = function(p) return hash(mirror[p]) end,
+    hash = function(p) return hash(mirror[p] or root) end,
   }
-  if undo then sg.undo = function(p, m) undo(mirror[p], m) end end
-  if priority then sg.priority = function(p, m) return priority(mirror[p], m) end end
+  if undo then sg.undo = function(p, m) undo(mirror[p] or root, m) end end
+  if priority then sg.priority = function(p, m) return priority(mirror[p] or root, m) end end
   if outcomes then
     sg.outcomes = function(p, out, weight, cap)
-      local n = outcomes(mirror[p], mv, wt)
+      local n = outcomes(mirror[p] or root, mv, wt)
       if n > cap then error("bk_game: more outcomes than the search takes") end
       poke(out, "i64", 0, mv, n)
       poke(weight, "u32", 0, wt, n)
