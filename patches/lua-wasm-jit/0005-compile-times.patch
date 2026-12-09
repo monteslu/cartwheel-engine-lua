@@ -1,0 +1,83 @@
+diff -Nru a/runtime/jit/ljit.c b/runtime/jit/ljit.c
+--- a/runtime/jit/ljit.c
++++ b/runtime/jit/ljit.c
+@@ -84,6 +84,43 @@
+   const char *lasterr;
+ } jst;
+ 
++/*
++** What compiling costs, when the program that embeds this gives a clock
++** (luaJ_clock, nanoseconds; NULL: nothing is timed): the time spent writing
++** modules, the time the host took to link them (a host that compiles in the
++** call answers when the machine code is ready), and the longest single
++** compile with the function it was.
++*/
++unsigned long long (*luaJ_clock) (void) = NULL;
++static struct {
++  double emit_ns, link_ns, max_ns;
++  char maxwhat[160];
++} jtime;
++
++static void jtime_note (const Proto *p, size_t bytes, int spec,
++                        unsigned long long t0, unsigned long long t1,
++                        unsigned long long t2) {
++  double all = (double)(t2 - t0);
++  jtime.emit_ns += (double)(t1 - t0);
++  jtime.link_ns += (double)(t2 - t1);
++  if (all > jtime.max_ns) {
++    const char *src = p->source ? getstr(p->source) : "?";
++    jtime.max_ns = all;
++    snprintf(jtime.maxwhat, sizeof(jtime.maxwhat),
++             "%.96s:%d (%d instructions, %u bytes of wasm%s; written in %.0f us, linked in %.0f us)",
++             src, p->linedefined, p->sizecode, (unsigned)bytes,
++             spec ? ", specialized" : "", (double)(t1 - t0) * 1e-3,
++             (double)(t2 - t1) * 1e-3);
++  }
++}
++
++/* emit, link and longest compile in microseconds; the longest one's function */
++void luaJ_gettimes (double out[3], const char **what) {
++  out[0] = jtime.emit_ns * 1e-3; out[1] = jtime.link_ns * 1e-3;
++  out[2] = jtime.max_ns * 1e-3;
++  if (what) *what = jtime.maxwhat;
++}
++
+ 
+ /*
+ ** Per-Proto JIT state beyond the slot (Proto.jitinfo). Generic compiled code
+@@ -2970,6 +3007,7 @@
+   const char *err = NULL;
+   int cell, r;
+   JitInfo *info = getinfo(p);
++  unsigned long long t0 = luaJ_clock ? luaJ_clock() : 0, t1;
+   memset(&M, 0, sizeof(M));
+   if (!emit_module(L, p, &M, &err, info, 0)) {
+     p->jitslot = LUAJ_FAILED;
+@@ -2985,7 +3023,9 @@
+     return;
+   }
+   jst.bytes += M.n;
++  t1 = luaJ_clock ? luaJ_clock() : 0;
+   r = wc_jit_link(M.b, (unsigned int)M.n, &jit_cells[cell]);
++  if (luaJ_clock) jtime_note(p, M.n, 0, t0, t1, luaJ_clock());
+   free(M.b);
+   if (r > 0) {
+     p->jitslot = r;
+@@ -3028,6 +3068,7 @@
+     Buf M;
+     const char *err = NULL;
+     int cell, r;
++    unsigned long long t0 = luaJ_clock ? luaJ_clock() : 0, t1;
+     memset(&M, 0, sizeof(M));
+     if (!emit_module(L, p, &M, &err, info, 1)) {
+       info->state = SPEC_NEVER;
+@@ -3039,7 +3080,9 @@
+     cell = cell_alloc(p);
+     if (cell < 0) { free(M.b); return 0; }
+     jst.bytes += M.n;
++    t1 = luaJ_clock ? luaJ_clock() : 0;
+     r = wc_jit_link(M.b, (unsigned int)M.n, &jit_cells[cell]);
++    if (luaJ_clock) jtime_note(p, M.n, 1, t0, t1, luaJ_clock());
+     free(M.b);
+     if (r == -2) { info->state = SPEC_PENDING; info->cell = cell; return 0; }
+     if (r == -3) { jit_cellused[cell] = 0; jst.bytes -= M.n; return 0; }  /* host busy: ask again later */

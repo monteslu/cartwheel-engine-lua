@@ -1,0 +1,396 @@
+diff -Nru a/build.sh b/build.sh
+--- a/build.sh
++++ b/build.sh
+@@ -11,10 +11,12 @@
+ # Usage: ./build.sh [all|jit|stock]   (default all)
+ # Env:   EMSDK (default ../emsdk), WASMCART_REPO (default node_modules/wasmcart
+ #        from `npm install`, else ../wasmcart; only include/wasmcart.h is used),
+-#        LUAJ_CONTROL=1|2|3|4 builds a deliberately miscompiling JIT (integer
++#        LUAJ_CONTROL=1..7 builds a deliberately miscompiling JIT (integer
+ #        ADD off by one in the generic tier (1) or the specialized tier (2),
+ #        or math.fround inlined without its rounding in the specialized tier
+-#        (3) or the generic tier (4): the must-fail controls) to
++#        (3) or the generic tier (4), a right shift by a register that keeps
++#        the sign (5), an integer for loop that runs once too often (6), or
++#        AND as OR in the specialized tier (7): the must-fail controls) to
+ #        build/engine-control.wasm, LJ_OUT overrides the
+ #        JIT output path, LJ_PROF=1 keeps function names for host profilers,
+ #        LJ_OPT overrides -O2.
+diff -Nru a/runtime/jit/ljit.c b/runtime/jit/ljit.c
+--- a/runtime/jit/ljit.c
++++ b/runtime/jit/ljit.c
+@@ -690,6 +690,8 @@
+ #define W_I64AND	0x83
+ #define W_I64OR		0x84
+ #define W_I64XOR	0x85
++#define W_I64SHL	0x86
++#define W_I64SHRU	0x88
+ #define W_F64NEG	0x9a
+ #define W_F64FLOOR	0x9c
+ #define W_F64ADD	0xa0
+@@ -1290,9 +1292,39 @@
+   /* falls into the MMBIN instruction */
+ }
+ 
++/*
++** luaV_shiftl inline. The value is in local X0 and the count in X1; the
++** result is left on the stack. Both shifts are computed (wasm takes a count
++** modulo 64), the count's sign picks one, and a count of 64 or more either
++** way gives 0.
++*/
++static void e_shiftxy (J *j) {
++  e_lget(j, LV_X0); e_lget(j, LV_X1); E(j, W_I64SHL);
++  e_lget(j, LV_X0); e_i64(j, 0); e_lget(j, LV_X1); E(j, W_I64SUB);
++#if defined(LUAJ_CONTROL_MISCOMPILE) && LUAJ_CONTROL_MISCOMPILE == 5
++  E(j, 0x87 /* i64.shr_s: must-fail control build 5 shifts right with the sign */);
++#else
++  E(j, W_I64SHRU);
++#endif
++  e_lget(j, LV_X1); e_i64(j, 0); E(j, W_I64GES);
++  E(j, W_SELECT);
++  e_i64(j, 0);
++  e_lget(j, LV_X1); e_i64(j, 63); E(j, W_I64ADD); e_i64(j, 127); E(j, W_I64LTU);
++  E(j, W_SELECT);
++}
++
++/* the i64 on the stack shifted by the constant 'y' (luaV_shiftl(x, y)) */
++static void e_shiftk (J *j, lua_Integer y) {
++  if (y <= -64 || y >= 64) { E(j, W_DROP); e_i64(j, 0); }
++  else if (y < 0) { e_i64(j, -y); E(j, W_I64SHRU); }
++  else { e_i64(j, y); E(j, W_I64SHL); }
++}
++
+ /* bitwise op followed by MMBIN: integers inline, the rest via helper */
+-static void e_bitwise (J *j, int op, int a, NOp b, NOp c) {
++static void e_bitwise (J *j, int pc, int op, int a, NOp b, NOp c) {
+   int conds = 0;
++  if (!b.isk) e_fb(j, pc, 0, b.ad);
++  if (!c.isk) e_fb(j, pc, 1, c.ad);
+   e_block(j);
+   j->skipdepth = j->extra;
+   if (!(b.isk && !b.kint) && !(c.isk && !c.kint)) {
+@@ -1308,14 +1340,17 @@
+       case OP_BXOR: case OP_BXORK:
+         e_nop_i64(j, b); e_nop_i64(j, c); E(j, W_I64XOR); break;
+       case OP_SHL:
+-        e_nop_i64(j, b); e_nop_i64(j, c); e_call(j, H_SHIFTL); break;
++        e_nop_i64(j, b); e_lset(j, LV_X0); e_nop_i64(j, c); e_lset(j, LV_X1);
++        e_shiftxy(j); break;
+       case OP_SHR:
+-        e_nop_i64(j, b); e_i64(j, 0); e_nop_i64(j, c); E(j, W_I64SUB);
+-        e_call(j, H_SHIFTL); break;
++        e_nop_i64(j, b); e_lset(j, LV_X0);
++        e_i64(j, 0); e_nop_i64(j, c); E(j, W_I64SUB); e_lset(j, LV_X1);
++        e_shiftxy(j); break;
+       case OP_SHRI:  /* luaV_shiftl(ib, -ic) */
+-        e_nop_i64(j, b); e_i64(j, -c.ki); e_call(j, H_SHIFTL); break;
++        e_nop_i64(j, b); e_shiftk(j, -c.ki); break;
+       case OP_SHLI:  /* luaV_shiftl(ic, ib) */
+-        e_i64(j, c.ki); e_nop_i64(j, b); e_call(j, H_SHIFTL); break;
++        e_i64(j, c.ki); e_lset(j, LV_X0); e_nop_i64(j, b); e_lset(j, LV_X1);
++        e_shiftxy(j); break;
+       default: lua_assert(0);
+     }
+     e_lset(j, LV_X1);
+@@ -1898,6 +1933,46 @@
+   return 1;
+ }
+ 
++/*
++** Specialized bitwise operation: both operands only ever integers (a float
++** or a string operand is the generic path's, and a guard that meets one
++** bails there), kept in locals, the result an integer.
++*/
++static int sp_bitop (J *j, int pc, int a, int rb, NOp c, int op) {
++  int rc = c.isk ? -1 : (int)(c.ad.off / SV);
++  if (c.isk && !c.kint) return 0;
++  if (sp_kindof(j, pc, 0, rb) != RK_I) return 0;
++  if (rc >= 0 && sp_kindof(j, pc, 1, rc) != RK_I) return 0;
++  sp_load(j, pc, rb, RK_I);
++  if (rc >= 0) sp_load(j, pc, rc, RK_I);
++#define PUSHC() do { if (rc >= 0) sp_push(j, rc, RK_I); else e_i64(j, c.ki); } while (0)
++  switch (op) {
++#if defined(LUAJ_CONTROL_MISCOMPILE) && LUAJ_CONTROL_MISCOMPILE == 7
++    case OP_BAND: sp_push(j, rb, RK_I); PUSHC(); E(j, W_I64OR); break;  /* must-fail control build 7 */
++#else
++    case OP_BAND: sp_push(j, rb, RK_I); PUSHC(); E(j, W_I64AND); break;
++#endif
++    case OP_BOR: sp_push(j, rb, RK_I); PUSHC(); E(j, W_I64OR); break;
++    case OP_BXOR: sp_push(j, rb, RK_I); PUSHC(); E(j, W_I64XOR); break;
++    case OP_SHL:
++      sp_push(j, rb, RK_I); e_lset(j, LV_X0); PUSHC(); e_lset(j, LV_X1);
++      e_shiftxy(j); break;
++    case OP_SHR:
++      sp_push(j, rb, RK_I); e_lset(j, LV_X0);
++      e_i64(j, 0); PUSHC(); E(j, W_I64SUB); e_lset(j, LV_X1);
++      e_shiftxy(j); break;
++    case OP_SHRI: sp_push(j, rb, RK_I); e_shiftk(j, -c.ki); break;
++    case OP_SHLI:
++      e_i64(j, c.ki); e_lset(j, LV_X0); sp_push(j, rb, RK_I); e_lset(j, LV_X1);
++      e_shiftxy(j); break;
++    default: return 0;
++  }
++#undef PUSHC
++  sp_def(j, a, RK_I);
++  j->skipmm = 1;  /* the MMBIN after this is never reached */
++  return 1;
++}
++
+ /* specialized comparison: leaves (cond == k) for e_condjump; 0 if not */
+ static int sp_compare (J *j, int pc, Instruction i) {
+   int op = GET_OPCODE(i);
+@@ -1994,6 +2069,15 @@
+     }
+     case OP_ADDI:
+       return sp_arith(j, pc, a, GETARG_B(i), nimm(GETARG_sC(i)), OP_ADD);
++    case OP_BAND: case OP_BOR: case OP_BXOR: case OP_SHL: case OP_SHR:
++      return sp_bitop(j, pc, a, GETARG_B(i), nreg(GETARG_C(i)), GET_OPCODE(i));
++    case OP_BANDK: case OP_BORK: case OP_BXORK: {
++      static const int base[] = {OP_BAND, OP_BOR, OP_BXOR};
++      return sp_bitop(j, pc, a, GETARG_B(i), nk(p->k + GETARG_C(i)),
++                      base[GET_OPCODE(i) - OP_BANDK]);
++    }
++    case OP_SHRI: case OP_SHLI:
++      return sp_bitop(j, pc, a, GETARG_B(i), nimm(GETARG_sC(i)), GET_OPCODE(i));
+     case OP_UNM: {
+       int b = GETARG_B(i);
+       int kb = sp_kindof(j, pc, 0, b);
+@@ -2347,13 +2431,13 @@
+       e_arith(j, pc, a, nreg(GETARG_B(i)), nreg(GETARG_C(i)), IOP_IDIV, FOP_IDIV);
+       break;
+     case OP_BANDK: case OP_BORK: case OP_BXORK:
+-      e_bitwise(j, GET_OPCODE(i), a, nreg(GETARG_B(i)), nk(p->k + GETARG_C(i)));
++      e_bitwise(j, pc, GET_OPCODE(i), a, nreg(GETARG_B(i)), nk(p->k + GETARG_C(i)));
+       break;
+     case OP_SHRI: case OP_SHLI:
+-      e_bitwise(j, GET_OPCODE(i), a, nreg(GETARG_B(i)), nimm(GETARG_sC(i)));
++      e_bitwise(j, pc, GET_OPCODE(i), a, nreg(GETARG_B(i)), nimm(GETARG_sC(i)));
+       break;
+     case OP_BAND: case OP_BOR: case OP_BXOR: case OP_SHL: case OP_SHR:
+-      e_bitwise(j, GET_OPCODE(i), a, nreg(GETARG_B(i)), nreg(GETARG_C(i)));
++      e_bitwise(j, pc, GET_OPCODE(i), a, nreg(GETARG_B(i)), nreg(GETARG_C(i)));
+       break;
+     case OP_MMBIN: {
+       Instruction pi = p->code[pc - 1];
+@@ -2611,13 +2695,39 @@
+       e_end(j);
+       break;
+     }
+-    case OP_FORPREP:
++    case OP_FORPREP: {
++      /* an integer loop counting up by 1 (forprep's common case) inline:
++         the control variable, the skip when init > limit, the iteration
++         count in place of the limit; anything else in the helper */
++      int skip = pc + GETARG_Bx(i) + 2;
++      e_block(j);  /* done */
++      e_block(j);  /* slow */
++      e_ldtag(j, R(a)); e_i32(j, TAG_INT); E(j, W_I32NE); e_brif(j, 0);
++      e_ldtag(j, R(a + 1)); e_i32(j, TAG_INT); E(j, W_I32NE); e_brif(j, 0);
++      e_ldtag(j, R(a + 2)); e_i32(j, TAG_INT); E(j, W_I32NE); e_brif(j, 0);
++      e_ldi64(j, R(a + 2)); e_i64(j, 1); E(j, W_I64NE); e_brif(j, 0);
++      e_ldi64(j, R(a)); e_lset(j, LV_X0);
++      e_ldi64(j, R(a + 1)); e_lset(j, LV_X1);
++      e_sti64_from(j, R(a + 3), LV_X0);
++      e_settag(j, R(a + 3), TAG_INT);
++      e_lget(j, LV_X0); e_lget(j, LV_X1); E(j, W_I64GTS);
++      e_goto_if(j, skip);
++      e_lget(j, LV_X1); e_lget(j, LV_X0); E(j, W_I64SUB);
++#if defined(LUAJ_CONTROL_MISCOMPILE) && LUAJ_CONTROL_MISCOMPILE == 6
++      e_i64(j, 1); E(j, W_I64ADD);  /* must-fail control build 6: one iteration too many */
++#endif
++      e_lset(j, LV_X1);
++      e_sti64_from(j, R(a + 1), LV_X1);
++      e_br(j, 1);
++      e_end(j);  /* slow */
+       e_savepc(j, pc + 1);
+       e_lget(j, LV_L); e_lget(j, LV_CI); e_ptr(j, R(a));
+       e_call(j, H_FORPREP);
+       e_reloadbase(j);
+-      e_goto_if(j, pc + GETARG_Bx(i) + 2);
++      e_goto_if(j, skip);
++      e_end(j);  /* done */
+       break;
++    }
+     case OP_TFORPREP:
+       e_savepc(j, pc + 1);
+       e_lget(j, LV_L); e_lget(j, LV_CI); e_ptr(j, R(a));
+@@ -2973,7 +3083,10 @@
+     switch (GET_OPCODE(i)) {
+       case OP_ADD: case OP_SUB: case OP_MUL: case OP_MOD: case OP_POW:
+       case OP_DIV: case OP_IDIV:
++      case OP_BAND: case OP_BOR: case OP_BXOR: case OP_SHL: case OP_SHR:
+         r1 = GETARG_B(i); r2 = GETARG_C(i); break;
++      case OP_BANDK: case OP_BORK: case OP_BXORK: case OP_SHRI: case OP_SHLI:
++        r1 = GETARG_B(i); break;
+       case OP_ADDK: case OP_SUBK: case OP_MULK: case OP_MODK: case OP_POWK:
+       case OP_DIVK: case OP_IDIVK: case OP_ADDI: case OP_UNM:
+         r1 = GETARG_B(i); break;
+diff -Nru a/test/jit/bits.lua b/test/jit/bits.lua
+--- a/test/jit/bits.lua
++++ b/test/jit/bits.lua
+@@ -0,0 +1,75 @@
++-- Bitwise operations and shifts in compiled code, generic and specialized: every shift count of both signs, constant
++-- and register operands, operands that are integers, then floats with integral values, then values that raise.
++local acc = 0
++local function sh(x, y) return x << y, x >> y end
++local vals = { 0, 1, -1, 2, 0x7fffffffffffffff, math.mininteger, 0x123456789abcdef, -0x123456789abcdef, 255, 1 << 62 }
++for _ = 1, 3 do
++  for _, x in ipairs(vals) do
++    for y = -70, 70 do
++      local a, b = sh(x, y)
++      acc = acc ~ (a * 31 + b)
++      acc = (acc << 1) ~ (acc >> 63)
++    end
++  end
++end
++print("shifts", acc)
++
++local function consts(x) return x << 1, x << 31, x << 63, x >> 1, x >> 31, x >> 63, 1 << x, 3 >> x, x << 0, x >> 0, -8 >> x, x << 64, x >> 64 end
++for i = -40, 2000 do
++  local t = { consts(i * 0x2545f4914f6cdd1d) }
++  for k = 1, #t do acc = (acc * 33) ~ t[k] end
++  t = { consts(i) }
++  for k = 1, #t do acc = (acc * 33) ~ t[k] end
++end
++print("consts", acc)
++
++local function mix(a, b, c) return ((a & b) | (a ~ c)) ~ (b << 3) ~ (c >> 2) & 0xffff end
++for i = 1, 3000 do acc = acc ~ mix(i, i * 7, i * 13) end
++print("mix int", acc)
++for i = 1, 600 do acc = acc ~ mix(i + 0.0, i * 7, i) end
++print("mix float", acc)
++print(pcall(mix, 1.5, 2, 3))
++print(pcall(mix, "x", 2, 3))
++print(pcall(mix, 2, 3, {}))
++for i = 1, 3000 do acc = acc ~ mix(i, i, -i) end
++print("mix again", acc)
++
++local function kops(x) return (x & 0xff) | 0x100, x ~ 0x55aa, x & 0x7fffffffffff0000, x | -1, (x >> 8) & 0xff, x & 3 == 2 end
++for i = 1, 3000 do
++  local a, b, c, d, e, f = kops(i * 2654435761)
++  acc = acc ~ a ~ b ~ c ~ d ~ e
++  if f then acc = acc + 1 end
++end
++print("kops", acc)
++
++-- variable counts out of range inside a specialized loop, and counts made by other bit operations
++local function vs(x)
++  local r = 0
++  for k = -66, 66 do r = r ~ (x << k) ~ (x >> k) ~ (k << (x & 7)) ~ (x >> (k & 63)) end
++  return r
++end
++for i = 1, 1200 do acc = acc ~ vs(i * -0x61c8864680b583eb) end
++print("vs", acc)
++
++-- a bitboard walk: the lowest bit taken off until none is left, masks from a table
++local masks = {}
++for i = 1, 64 do masks[i] = (i * 0x9e3779b97f4a7c15) & 0x1ffffff | (i & 3) << 32 end
++local function walk(own)
++  local n, att = 0, 0
++  for i = 1, 64 do
++    local r = masks[i]
++    att = att | r
++    n = n + (r >> 32)
++    local x = r & own
++    while x ~= 0 do
++      x = x & (x - 1)
++      n = n - 1
++    end
++  end
++  return n, att & 0x1ffffff & ~own
++end
++for i = 1, 1500 do
++  local n, att = walk(i * 77 & 0x1ffffff)
++  acc = acc ~ (n << 40) ~ att
++end
++print("walk", acc)
+diff -Nru a/test/jit/loops.lua b/test/jit/loops.lua
+--- a/test/jit/loops.lua
++++ b/test/jit/loops.lua
+@@ -0,0 +1,74 @@
++-- Numeric for loops prepared in compiled code: how many times each runs and with which values, for integer loops
++-- counting up by 1 (prepared inline) and every other kind (the interpreter's own preparation): empty loops, the ends
++-- of the integer range, other steps, float bounds, bounds that raise.
++local function count(a, b)
++  local n, s = 0, 0
++  for i = a, b do
++    n = n + 1
++    s = s + i
++  end
++  return n, s
++end
++local function countstep(a, b, c)
++  local n, s = 0, 0
++  for i = a, b, c do
++    n = n + 1
++    s = s ~ i
++  end
++  return n, s
++end
++local out = {}
++for _ = 1, 700 do
++  out[1], out[2] = count(1, 10)
++  out[3], out[4] = count(5, 4)
++  out[5], out[6] = count(-3, 3)
++  out[7], out[8] = count(7, 7)
++  out[9], out[10] = count(math.maxinteger - 2, math.maxinteger)
++  out[11], out[12] = count(math.mininteger, math.mininteger + 2)
++  out[13], out[14] = count(math.maxinteger, math.mininteger)
++  out[15], out[16] = countstep(1, 10, 3)
++  out[17], out[18] = countstep(10, 1, -1)
++  out[19], out[20] = countstep(10, 1, -4)
++  out[21], out[22] = count(1, 3.5)
++  out[23], out[24] = count(1.0, 3)
++  out[25], out[26] = count(math.maxinteger - 1, 2 ^ 70)
++  out[27], out[28] = count(1, -2 ^ 70)
++  out[29], out[30] = countstep(1, 1, 1)
++  out[31], out[32] = countstep(math.mininteger, math.mininteger, 1)
++  out[33], out[34] = count(0, -1)
++  out[35], out[36] = countstep(1, 10, 1)
++end
++for i = 1, #out do out[i] = tostring(out[i]) end
++print(table.concat(out, " "))
++
++-- nested loops with limits read from a table and made by a shift, as a game's rules have them
++local t = {}
++for i = 1, 40 do t[i] = (i * 7) % 5 | (i & 3) << 32 end
++local acc = 0
++for _ = 1, 400 do
++  for i = 1, #t do
++    for a = 1, t[i] >> 32 do acc = acc + a * i end
++    for a = 1, t[i] & 7 do acc = acc ~ a end
++  end
++end
++print(acc)
++
++print(pcall(function() for i = 1, 10, 0 do end end))
++print(pcall(function() for i = 1, "x" do end end))
++print(pcall(function() local n = 0 for i = "1", 2 do n = n + 1 end return n end))
++print(pcall(function() local n = 0 for i = 1, {} do n = n + 1 end return n end))
++-- the loop variable is a copy: changing it does not change the count
++local n = 0
++for i = 1, 5 do
++  n = n + i
++  i = i * 10
++end
++print(n)
++-- a loop whose bounds change kind between calls
++local function sum(a, b) local s = 0 for i = a, b do s = s + i end return s end
++local r = {}
++for k = 1, 900 do r[1] = sum(1, k % 7) end
++r[2] = sum(1.5, 4)
++r[3] = sum(1, 4.5)
++for k = 1, 900 do r[4] = sum(2, k % 5) end
++print(r[1], r[2], r[3], r[4])
+diff -Nru a/test/jit/run.mjs b/test/jit/run.mjs
+--- a/test/jit/run.mjs
++++ b/test/jit/run.mjs
+@@ -17,7 +17,7 @@
+ const engineArgs = [];
+ for (let i = 0; i < args.length; i++) if (args[i] === '--engine') engineArgs.push('--engine', args[++i]);
+ 
+-const SCRIPTS = ['t1', 'spec2', 'intr', 'intr2', 'fround', 'deep', 'deep2', 'keys'];
++const SCRIPTS = ['t1', 'spec2', 'intr', 'intr2', 'fround', 'bits', 'loops', 'deep', 'deep2', 'keys'];
+ // lines that legitimately differ between modes: the JIT's own counters
+ const noise = (l) => l.startsWith('host:') || l.startsWith('LUARUN JIT') || l.startsWith('wasmcart:') || /^spec1/.test(l) || /^[0-9]*\t[0-9]*\t[0-9]*\t$/.test(l);
+ 
