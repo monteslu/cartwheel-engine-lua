@@ -45,7 +45,7 @@ if not T then
   persist.tm_tips = T
 end
 -- this frame's (rebuilt every frame the tips are drawn)
-local F = { m = nil, v = nil, picks = {}, npicks = 0, reg_what = {}, reg_a = {}, nreg = 0, pts = {} }
+local F = { m = nil, v = nil, picks = {}, npicks = 0, reg_what = {}, reg_a = {}, nreg = 0, pts = {}, cells_stamp = 0 }
 
 -- the rules in words (tip.rule_expect): every face with a rule says it in words, from the rules' own data; the kit's
 -- control BK_TIP_DROP_RULE=<item> leaves one item's rule words out, which must fail
@@ -251,6 +251,34 @@ local function say(what, a, t)
   return true
 end
 
+-- The kit asks for the words of the thing in focus every frame, and of every thing now and then. The words depend
+-- only on the match (its position, by the rules' own key, and where the turn stands), on which thing a region or a
+-- pick is this frame and, for the things on the table, on the view's ships and card faces. So each thing's words are
+-- kept and built again only when one of those changes: a frame that shows a tooltip makes no new strings.
+local words = {}
+local function match_stamp(m)
+  local s = m.st
+  return s.ply | m.phase << 10 | (m.cursor + 1) << 14 | (m.card + 1) << 20 | (m.from + 1) << 26 | m.games << 32 | (m.wins[1] + m.wins[2] + m.wins[3]) << 44 | s.result << 56
+end
+local function said(what, a, th, t)
+  local stamp, pos, key = match_stamp(F.m), F.m.st.key, what * 64 + a
+  local w = words[th]
+  if not w then
+    w = { stamp = nil, pos = nil, key = nil, cells = nil, text = tip.new_text() }
+    words[th] = w
+  end
+  if w.stamp ~= stamp or w.pos ~= pos or w.key ~= key or (what ~= TH_SEAT and what ~= TH_FLEET and what ~= TH_WINS and w.cells ~= F.cells_stamp) then
+    tip.clear_text(w.text)
+    say(what, a, w.text)
+    w.stamp, w.pos, w.key, w.cells = stamp, pos, key, F.cells_stamp
+  end
+  local x = w.text
+  t.kind, t.title, t.nlines, t.face, t.face_aspect, t.card_face, t.use_card = x.kind, x.title, x.nlines, x.face, x.face_aspect, x.card_face, x.use_card
+  t.accent[1], t.accent[2], t.accent[3], t.accent[4] = x.accent[1], x.accent[2], x.accent[3], x.accent[4]
+  for i = 1, x.nlines do t.lines[i] = x.lines[i] end
+  return true
+end
+
 local function describe(th, t)
   if not F.m or not F.v then
     t.absent = true
@@ -262,13 +290,13 @@ local function describe(th, t)
       t.absent = true
       return false
     end
-    return say(F.reg_what[id + 1], F.reg_a[id + 1], t)
+    return said(F.reg_what[id + 1], F.reg_a[id + 1], th, t)
   end
   if th >= F.npicks then
     t.absent = true
     return false
   end
-  return say(TH_PICK, th, t)
+  return said(TH_PICK, th, th, t)
 end
 
 local function region(what, a, x, y, w, h)
@@ -312,6 +340,11 @@ function M.draw(m, v, dt)
   local s = m.st
   local sx, sy = cw.r2d_canvas_size()
   F.npicks = match.picks(m, F.picks)
+  -- what a table thing's words also read from the view: each ship's square and the face each wind shows
+  local cs = 0
+  for i = 1, TIP_SHIPS do cs = cs * 31 + v.ship_cell[i] + 2 end
+  for c = 1, R.CARDS do cs = (cs * 3 + v.card_face[c]) & 0xffffffffffff end
+  F.cells_stamp = cs
   if tip.rules_on() then audit_rules(s) end
   -- the kit's cursor mirrors the match's: the picks at their canvas points
   local pts = F.pts

@@ -293,6 +293,7 @@ function M.new(d)
     ok = 0, things = 0, missing = 0, zoom_missing = 0, hover_missing = 0, f_kinds = 0, kinds_seen = 0, shown_frames = 0, looks = 0,
     focus_dbg = -1, pointer_dbg = 0, box_dbg = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, fade_frames = 0, stale_frames = 0, fresh_ok = 0,
     x = new_text(), y = new_text(), z = new_text(), lh = {}, av = {}, right_taken = false, right_age = 1000,
+    place_memo = { sum = nil, face = false, bx = 0, by = 0, bw = 0, bh = 0, side = 0, fh = 0, fw = 0, w = 0, h = 0 },
   }
   for k = 1, KINDS_MAX do t.kind_seen[k] = false end
   take_kinds(t, d.kinds)
@@ -667,7 +668,20 @@ local function draw_box(t, sel, seat, a)
       nav = nav + 1
     end
   end
-  local bx, by, bw, bh, side = place_avoiding(sx, sy, tx, ty, tW, tH, w + 2 * pad, h, t.keep, t.nkeep, av, nav, t.other, t.nother, arrow + 6 * s)
+  -- Placing the box weighs some eighty places against every other thing on screen, and a box that stands still asks
+  -- the same question every frame: the answer is kept while nothing it was worked out from has changed (the thing's
+  -- rectangle, the box's size, every rectangle to keep off, avoid or not hide, the canvas).
+  local pm = t.place_memo
+  local sum = sx + sy * 3 + tx * 5 + ty * 7 + tW * 11 + tH * 13 + w * 17 + h * 19 + fw * 23 + t.nkeep * 29 + nav * 31 + t.nother * 37
+  local keep, other = t.keep, t.other
+  for i = 1, t.nkeep * 4 do sum = sum + keep[i] * (i % 7 + 1) end
+  for i = 1, nav * 4 do sum = sum + av[i] * (i % 5 + 1) end
+  for i = 1, t.nother * 4 do sum = sum + other[i] * (i % 3 + 1) end
+  local bx, by, bw, bh, side
+  if pm.sum == sum and pm.face == face then
+    bx, by, bw, bh, side, fh, fw, w, h = pm.bx, pm.by, pm.bw, pm.bh, pm.side, pm.fh, pm.fw, pm.w, pm.h
+  else
+  bx, by, bw, bh, side = place_avoiding(sx, sy, tx, ty, tW, tH, w + 2 * pad, h, t.keep, t.nkeep, av, nav, t.other, t.nother, arrow + 6 * s)
   if face then -- a smaller close-up when that hides clearly less (the look closer still shows it big): 70% or 50% of the
                -- full close-up, never less
     local cost = place_cost_avoid(bx, by, bw, bh, t.keep, t.nkeep, av, nav, t.other, t.nother)
@@ -681,6 +695,8 @@ local function draw_box(t, sel, seat, a)
       if c2 < cost - 0.5 then bx, by, bw, bh, side, cost, fh, fw, w, h = b2x, b2y, b2w, b2h, side2, c2, fh2, fw2, w2, h2 end
       k = k - 0.2
     end
+  end
+  pm.sum, pm.face, pm.bx, pm.by, pm.bw, pm.bh, pm.side, pm.fh, pm.fw, pm.w, pm.h = sum, face, bx, by, bw, bh, side, fh, fw, w, h
   end
   box_note(t, bx, by, bw, bh)
   local er, eg, eb, ea = BRASS[1], BRASS[2], BRASS[3], 1

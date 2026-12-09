@@ -18,7 +18,7 @@
 //        [--window N] [--metric frame] [--tree build-rel] [--log <file.jsonl>] [--label <text>]
 // Prints one JSON line; `ms` is the metric named by --metric (frame, frame95, cpu, cpu95, gpu, hooks, hooks95, fixed,
 // fixed95, fixedmax, render); `metrics` has them all, in milliseconds.
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes('--' + k) ? argv[argv.indexOf('--' + k) + 1] : d);
@@ -37,7 +37,6 @@ const FIELDS = [P + 'us_frame', P + 'us_fixed', P + 'us_render', 'game.state_has
   ...(build === 'lua' ? ['host.lua.gc_us_total', 'host.lua.gc_us_max', 'lua.alloc_frames', 'lua.jit_compiled', 'lua.jit_failed', 'lua.jit_on', 'lua.errors', 'lua.heap_kb'] : [])];
 const commands = [...(person ? ['env TRAMONTANE_SEATS=p:c1 TRAMONTANE_SEED=2026 TRAMONTANE_HELP=0'] : []), 'test_run', ...(preset === 'none' ? [] : [`quality ${preset}`])];
 // the CPU clock, once a second: the median over the machine's CPUs
-import { readFileSync } from 'node:fs';
 const mhzNow = () => { const v = []; for (let c = 0; c < 256; c++) { try { v.push(+readFileSync(`/sys/devices/system/cpu/cpu${c}/cpufreq/scaling_cur_freq`, 'utf8') / 1000); } catch { break; } } v.sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
 const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
 const stat = (a) => (a && a.length ? { mean: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(4), p50: +q(a, 0.5).toFixed(4), p95: +q(a, 0.95).toFixed(4), p99: +q(a, 0.99).toFixed(4), max: +Math.max(...a).toFixed(4) } : null);
