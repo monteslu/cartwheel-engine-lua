@@ -9,7 +9,8 @@
 // turn with its marks, prompt bar and tooltip) the pictures differ in at most PICTURE_MAX of their pixels by more than
 // 16 levels.
 // CONTROLS that must fail: the Lua cart with one rule changed (tramontane_rulectl_auto, tests/fixtures/rule_control.lua)
-// must NOT match the C cart, in its state or in its picture.
+// must NOT match the C cart's state (the rule is when a sinking is recorded: it changes the match's history, not what
+// is drawn, so its picture proves nothing); and the picture of another seed's game must NOT be the C picture.
 //
 //   node tests/identity.mjs [--gpu gl|webgpu|gl,webgpu] [--json out/identity.json]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -49,11 +50,10 @@ const report = {};
 for (const gpu of gpusArg(process.argv)) {
   // the self-playing carts, and the control beside them
   const [c, lua, ctl] = await Promise.all([trace('c', 'tramontane_auto', gpu, AUTO_AT, { shot: 'auto' }), trace('lua', 'tramontane_auto', gpu, AUTO_AT, { shot: 'auto' })])
-    .then(async (two) => [...two, await trace('lua', 'tramontane_rulectl_auto', gpu, AUTO_AT, { shot: 'auto-control' })]);
+    .then(async (two) => [...two, await trace('lua', 'tramontane_rulectl_auto', gpu, AUTO_AT)]);
   const picture = (a, b) => { const d = diffImages(readImage(a), readImage(b)); return d.comparable ? d.gt16 : 1; };
-  const pa = picture(c.shot, lua.shot), pctl = picture(c.shot, ctl.shot);
+  const pa = picture(c.shot, lua.shot);
   say(pa <= PICTURE_MAX, `identity ${gpu}, self-playing: the Lua picture at frame ${AUTO_AT[AUTO_AT.length - 1]} differs from the C picture in ${(pa * 100).toFixed(3)}% of its pixels (at most ${PICTURE_MAX * 100}%)`);
-  say(pctl > PICTURE_MAX, pctl > PICTURE_MAX ? `CONTROL ${gpu}: the picture of the game with one rule changed differs from the C picture in ${(pctl * 100).toFixed(2)}% of its pixels: caught` : `CONTROL ${gpu} not caught: the picture of the game with one rule changed is the C picture`);
   AUTO_AT.forEach((f, i) => say(same(c[i], lua[i]) && c[i]['game.state_hash'] !== undefined && c[i]['game.ticks'] > 0,
     `identity ${gpu}, self-playing, frame ${f}: Lua ${JSON.stringify(lua[i])}${same(c[i], lua[i]) ? ' = C' : ` != C ${JSON.stringify(c[i])}`}`));
   const moved = new Set(c.map((r) => r['game.state_hash'])).size;
@@ -70,6 +70,9 @@ for (const gpu of gpusArg(process.argv)) {
   const pp = picture(pc.shot, pl.shot), ps = picture(sc.shot, sl.shot);
   say(pp <= PICTURE_MAX, `identity ${gpu}, a person's presses: the Lua picture at frame ${PERSON_AT[PERSON_AT.length - 1]} differs from the C picture in ${(pp * 100).toFixed(3)}% of its pixels (at most ${PICTURE_MAX * 100}%)`);
   say(ps <= PICTURE_MAX && same(sc[0], sl[0]), `identity ${gpu}, a person's turn with its tooltip: the Lua picture differs from the C picture in ${(ps * 100).toFixed(3)}% of its pixels (at most ${PICTURE_MAX * 100}%), the same state`);
+  const other = await trace('lua', 'tramontane', gpu, [150], { env: still.replace('SEED=2026', 'SEED=2027'), shot: 'turn-control' });
+  const po = picture(sc.shot, other.shot);
+  say(po > PICTURE_MAX, po > PICTURE_MAX ? `CONTROL ${gpu}: the picture of another seed's deal differs from the C picture in ${(po * 100).toFixed(2)}% of its pixels: caught` : `CONTROL ${gpu} not caught: another seed's picture is the C picture`);
   PERSON_AT.forEach((f, i) => say(same(pc[i], pl[i]) && pc[i]['game.state_hash'] !== undefined,
     `identity ${gpu}, a person's presses, frame ${f}: Lua ${JSON.stringify(pl[i])}${same(pc[i], pl[i]) ? ' = C' : ` != C ${JSON.stringify(pc[i])}`}`));
   const last = pc[pc.length - 1];

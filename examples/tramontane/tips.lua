@@ -254,7 +254,7 @@ end
 -- The kit asks for the words of the thing in focus every frame, and of every thing now and then. The words depend
 -- only on the match (its position, by the rules' own key, and where the turn stands), on which thing a region or a
 -- pick is this frame and, for the things on the table, on the view's ships and card faces. So each thing's words are
--- kept and built again only when one of those changes: a frame that shows a tooltip makes no new strings.
+-- kept and built again only when one of those changes.
 local words = {}
 local function match_stamp(m)
   local s = m.st
