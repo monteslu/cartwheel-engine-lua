@@ -79,8 +79,9 @@ static unsigned long long jit_clock(void) { return cw_profile_now_ns(); }
 /* The JIT compiles at most this many modules a frame once the game is loaded (during loading: as many as turn hot).
  * The functions a game calls once a frame all reach the JIT's threshold in the same frame, and a host that compiles
  * inside the link call stalled that frame for all of them (Tramontane: forty functions in two frames, 9.9 ms of
- * hooks); they now arrive over the frames after it. A count, so a run compiles the same functions in the same frames
- * every time. `lua_jit budget <n>` sets it (0: no limit). */
+ * hooks); they now arrive over the frames after it. A function entered or looping 1024 times within one frame is
+ * compiled at once, budget or not (a search's rules, a long loop). Counts, so a run compiles the same functions in the
+ * same frames every time. `lua_jit budget <n>` sets it (0: no limit). */
 #ifndef CWL_JIT_FRAME_MODULES
 #define CWL_JIT_FRAME_MODULES 3
 #endif

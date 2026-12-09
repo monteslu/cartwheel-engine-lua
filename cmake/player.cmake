@@ -85,9 +85,9 @@ else()
 endif()
 target_compile_options(cwl_bind PRIVATE -Wall -Wextra -Werror -Wno-missing-field-initializers -Wno-unused-parameter)
 if(CWL_SEARCH_SRC)
-  # the search of another engine commit: its search.c among each game's own sources (cwl_add_game: an object on the
-  # link line is taken before any library's, so the SDK library's own search is never pulled in), and its search.h
-  # alone ahead of the SDK's headers
+  # the search of another engine commit: its search.c among the sources of each target the player is linked into
+  # (_cwl_player_setup: an object on the link line is taken before any library's, so the SDK library's own search
+  # is never pulled in), and its search.h alone ahead of the SDK's headers
   if(NOT EXISTS "${CWL_SEARCH_INC}/cartwheel/search.h")
     message(FATAL_ERROR "CWL_SEARCH_SRC needs CWL_SEARCH_INC: the directory that holds that engine's cartwheel/search.h")
   endif()
@@ -259,6 +259,11 @@ endfunction()
 
 # the player's sources and options on a target cw_add_app made
 function(_cwl_player_setup name)
+  if(CWL_SEARCH_SRC) # the player cart and a game linked alone alike
+    target_sources(${name} PRIVATE "${CWL_SEARCH_SRC}")
+    target_include_directories(${name} BEFORE PRIVATE "${CMAKE_BINARY_DIR}/cwl_search_inc")
+    set_source_files_properties("${CWL_SEARCH_SRC}" PROPERTIES COMPILE_OPTIONS "-Wno-error")
+  endif()
   target_link_libraries(${name} PRIVATE cwl_bind cwl_lua)
   target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -Wno-missing-field-initializers)
   if(CWL_FULL_PLAYER)
@@ -350,10 +355,6 @@ function(cwl_add_game name)
     set(_progs PROGRAMS ${G_PROGRAMS})
   endif()
   cw_add_app(${name} SOURCES ${_cwl_player_src} ${_cwl_player_objs} PACK ${G_PACK} ${_progs})
-  if(CWL_SEARCH_SRC)
-    target_sources(${name} PRIVATE "${CWL_SEARCH_SRC}")
-    target_include_directories(${name} BEFORE PRIVATE "${CMAKE_BINARY_DIR}/cwl_search_inc")
-  endif()
   if(CWL_BYTECODE)
     add_dependencies(${name}_pack ${name}_luac)
   endif()

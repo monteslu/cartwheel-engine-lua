@@ -67,7 +67,10 @@ const r = await Romdev.load({ cart, gpu, label: 'allocs' });
 const result = { cart, gpu };
 try {
   const cmds = [...(opt('env') ? [`env ${opt('env')}`] : []), ...all('cmd')];
-  for (const c of cmds) await r.command(c);
+  for (const c of cmds) {
+    const rep = await r.command(c);
+    if (!c.startsWith("env ")) console.log(`${c}: ${typeof rep === "string" ? rep : JSON.stringify(rep)}`);
+  }
   if (seriesN > 0) {
     const fields = ['host.lua.us_render', 'host.lua.us_fixed', 'host.lua.gc_us_last', 'lua.jit_compiled', 'lua.jit_specialized', 'lua.alloc_frames', 'lua.gc_steps', 'lua.heap_kb', 'host.lua.jit_emit_us', 'host.lua.jit_link_us'];
     const t = await r.call('frame', { op: 'timing', frames: seriesN, warmup: 0, window: seriesN, series: true, debugFields: fields });
