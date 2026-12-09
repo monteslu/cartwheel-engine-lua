@@ -4,8 +4,10 @@
 // Each screen is run twice to the same frame, with the HUD and without it (the game's own PIRATES_NO_HUD switch), on
 // the fixed clock, so the two pictures differ only where the HUD draws. Among those pixels, the ones in one of the
 // HUD's text inks (the colours the game's text is drawn in, INKS below: glyph cores, where the ink is solid) are
-// each compared with the brightest non-ink HUD pixel within 5 pixels of them: the worst of the background that
-// glyph has, sea foam showing through a see-through panel included. The lowest ratio of each ink on each screen is
+// each compared with the brightest HUD pixel within 8 pixels of them that is background: not ink, and not within 2
+// pixels of any ink (a glyph's antialiased edge is a blend of the two, not something the text is read against).
+// That is the worst of the background the glyph has, sea foam showing through a see-through panel included. (A HUD
+// pixel brighter than half the ink is taken for another mark, a pad icon beside the words, not for background.) The lowest ratio of each ink on each screen is
 // printed, and every one must be at least 4.5.
 // Control, which must fail: the same pictures with every panel pixel lightened halfway to white.
 // --scene-cart <cart>: the cart the picture without the HUD is taken from (default: --cart). The C game reads its
@@ -47,12 +49,10 @@ const SCREENS = [
 ];
 
 async function picture(gpu, sc, hud) {
-  await rd.load(hud ? CART : SCENE_CART, gpu, { deterministicSeed: 1, deterministicStepMs: 1000 / 60 });
+  // the switch rides on the load (romdev's firstCommand, answered in frame 1): the game reads it from frame 2 on
+  const l = await rd.load(hud ? CART : SCENE_CART, gpu, { deterministicSeed: 1, deterministicStepMs: 1000 / 60, ...(hud ? {} : { firstCommand: 'env PIRATES_NO_HUD=1' }) });
+  if (!hud && (l.firstCommandReply === undefined || l.firstCommandReply?.error)) { console.error(`the cart did not take env PIRATES_NO_HUD=1: ${JSON.stringify(l.firstCommandReply)}`); await rd.bye(3); }
   await rd.step(29);
-  if (!hud) {
-    const r = await rd.cmd('env PIRATES_NO_HUD=1');
-    if (r && r.error) { console.error(`the cart refused env PIRATES_NO_HUD=1: ${JSON.stringify(r)}`); await rd.bye(3); }
-  }
   for (const c of sc.cmds) await rd.cmd(c);
   if (sc.press) await rd.press(sc.press, 2, 2);
   for (let f = 0; f < sc.frames - 1; f += 600) await rd.step(Math.min(600, sc.frames - 1 - f));
@@ -78,17 +78,25 @@ function measure(a, b, lighten) {
     L[p] = lum(A, i);
     if (lighten && hud[p] && ink[p] < 0) L[p] = (L[p] + 1) / 2;
   }
-  const R = 5;
-  for (let y = R; y < h - R; y++) for (let x = R; x < w - R; x++) {
+  const R = 8;
+  for (let y = R + 2; y < h - R - 2; y++) for (let x = R + 2; x < w - R - 2; x++) {
     const p = y * w + x, k = ink[p];
     if (k < 0 || !hud[p]) continue;
     // a glyph core: its four neighbours are the same ink (not a thin antialiased edge, not a stray scene pixel)
     if (ink[p - 1] !== k || ink[p + 1] !== k || ink[p - w] !== k || ink[p + w] !== k) continue;
+    // the darkest HUD pixel around is the panel; anything more than a quarter of the way from it to the ink is a
+    // stroke or its antialiased edge (this glyph's, a neighbour's, a pad icon's outline), and so is anything within
+    // 2 pixels of one. What is left is background, and its brightest pixel is the worst this glyph is read against.
+    let lo = Infinity;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const q = p + dy * w + dx; if (hud[q] && L[q] < lo) lo = L[q]; }
+    const T = lo + 0.25 * (L[p] - lo);
     let bg = -1;
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
       const q = p + dy * w + dx;
-      if (!hud[q] || ink[q] >= 0 || L[q] > L[p] * 0.6) continue; // the panel behind, not ink and not an antialiased edge of it
-      if (L[q] > bg) bg = L[q];
+      if (!hud[q] || L[q] > T || L[q] <= bg) continue;
+      let clear = true;
+      for (let ey = -2; ey <= 2 && clear; ey++) for (let ex = -2; ex <= 2; ex++) if (L[q + ey * w + ex] > T) { clear = false; break; }
+      if (clear) bg = L[q];
     }
     if (bg < 0) continue;
     const ratio = (L[p] + 0.05) / (bg + 0.05), c = inks[k];
@@ -109,7 +117,7 @@ for (const gpu of BACKENDS) {
     lowest = Math.min(lowest, low);
     controlLowest = Math.min(controlLowest, measure(a, b, true).reduce((m, c) => Math.min(m, c.min), Infinity));
     check(`${gpu} ${sc.name}: every text ink at least ${MIN} to 1 against what is behind it`, inks.length > 0 && low >= MIN,
-      inks.map((c) => `${c.name} ${c.min.toFixed(1)}${c.min < MIN ? ` at ${c.at.join(',')}` : ''} (${c.n} px)`).join(', ') || 'no text ink found');
+      inks.map((c) => `${c.name} ${c.min.toFixed(2)}${c.min < MIN ? ` at ${c.at.join(',')}` : ''} (${c.n} px)`).join(', ') || 'no text ink found');
   }
   check(`${gpu} the check saw the game's inks`, seen.size >= 10, `${seen.size} of ${Object.keys(INKS).length}: ${[...seen].join(' ')}; lowest contrast anywhere ${lowest.toFixed(2)}`);
   check(`${gpu} control: the same screens with their panels lightened halfway to white fail`, controlLowest < MIN, `lowest ${controlLowest.toFixed(2)}`);

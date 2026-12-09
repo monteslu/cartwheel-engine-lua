@@ -5,10 +5,10 @@
 // The state the two reach after the same ticks must be the same number (pirates.hash): the port is the C game here
 // too, on another host and another Lua build than the carts.
 // Printed for both; the check fails when the hashes differ or the Lua tick costs more than BOUND times the C tick
-// (a wide bound: it is there to catch a release that makes Lua several times slower, not to hold a number; the
+// (measured at 2.7 times on the interpreter; a wide bound: it is there to catch a release that makes Lua several times slower, not to hold a number; the
 // frame times that matter are measured with a GPU, through the pool).
 // Control, which must fail: the same bound applied to a tick count of one side made ten times larger.
-//   node tests/simcost.mjs [--build lua|c] [--ticks 3600] [--bound 40]
+//   node tests/simcost.mjs [--build lua|c] [--ticks 3600] [--bound 8]
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const LUA = resolve(dirname(fileURLToPath(import.meta.url)), '..'), C = resolve(LUA, '../pirates-c');
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
-const TICKS = +arg('--ticks', '3600'), BOUND = +arg('--bound', '40'), TREE = arg('--tree', 'build'), only = arg('--build', 'lua');
+const TICKS = +arg('--ticks', '3600'), BOUND = +arg('--bound', '8'), TREE = arg('--tree', 'build'), only = arg('--build', 'lua');
 const PIECES = [['tick', TICKS], ['ai', 600], ['nav', 200], ['ships', 2000], ['shots', 500], ['goods', 2000], ['coast', 100], ['hash', 5000]];
 
 function run(root, app) {

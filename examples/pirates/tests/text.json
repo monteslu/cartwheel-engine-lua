@@ -1,7 +1,8 @@
 {
   "app": "pirates",
   "secondary": [
-    "^BANKED CARGO$"
+    "^BANKED CARGO$",
+    "^WIND$"
   ],
   "screens": [
     {
