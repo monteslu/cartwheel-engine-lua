@@ -39,6 +39,20 @@ jobs:
         run: ONLY=lua ./build.sh
       - name: Build the release player
         run: RELEASE=1 BUILD=build-rel ONLY=lua ./build.sh
+      - name: The Android SDK's NDK and platform, for the Android player kit
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" >/dev/null
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: The Android player kit (wasmcart-android built once; games' APKs are made from it with no compiler)
+        run: scripts/android-player.sh
+      - name: A game's APK from the kit (the starter template, as a game's CI makes it)
+        run: |
+          node tools/pack.mjs templates/starter --release --player build/player/player-release.wasc -o build/apk-check/mygame.wasc
+          node tools/export-native.mjs build/apk-check/mygame.wasc --release --target android-arm64 --project templates/starter -o build/apk-check
+          ls -l build/apk-check
       - name: Static checks, each with its controls
         run: node tests/run.mjs static
       - name: The release's files that are the same on every system

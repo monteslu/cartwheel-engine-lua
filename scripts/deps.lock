@@ -39,3 +39,14 @@ node:macos-x64 https://nodejs.org/dist/v24.16.0/node-v24.16.0-darwin-x64.tar.gz 
 node:windows-x64 https://nodejs.org/dist/v24.16.0/node-v24.16.0-win-x64.zip v24.16.0 edaca9bd58ec8e92037dac4e877d52f6b8f430b81c18b57e264b4e2fb111cd56
 # The tool that puts the entry point into a copy of that Node (its JS API, dist/api.js, no other package needed)
 npm:postject https://registry.npmjs.org/postject/-/postject-1.0.0-alpha.6.tgz 1.0.0-alpha.6 d1447b53e87d49ddaf7fb3350c870afafa72760eca47f6d5cce4cefd537e7d92
+# The Android player kit (scripts/android-player.sh): wasmcart-android built once with its Gradle and NDK build, on
+# wasmcart-native's host at the release the desktop players are, SDL and libnode as wasmcart-android fetches them.
+# A game's APK is then made from the kit with no compiler (tools/export-native.mjs --target android-arm64)
+android:wasmcart-android https://github.com/wasmcart/wasmcart-android/archive/c14ff786d14f570e7329a13148442637ba0e9d1b.tar.gz c14ff78 0ae11f3cf19ce951ec43183d812d2890209b6282837c6dfe4fc741d1d0bd34eb
+android:wasmcart-native https://github.com/wasmcart/wasmcart-native/archive/e9b0d68dcfe6f39a6fe540c9c77eea586f6dc10b.tar.gz v0.17.0 a0aadc22f6f12267c0f7a32bf770625f9b906c5e2367dd93802eb67ee2662b8a
+android:sdl https://github.com/libsdl-org/SDL/archive/refs/tags/release-2.32.10.tar.gz release-2.32.10 03f9d7c191a837525c9cda6406af2f2e48be02b5e7eb03d949cc9f1e9ca41c8b
+android:libnode https://github.com/wasmcart/build-libnode/releases/download/v26.3.0-jsg9/libnode-android-aarch64.tar.gz v26.3.0-jsg9 2a134f7774c439e11fbe310558c7007f278e12a46f49acd311cd85bb2ae39f6a
+# The AppImage runtime a Linux export's .AppImage starts with (tools/export-native.mjs --release: the runtime, then a
+# squashfs of the game's AppDir, as appimagetool writes them); the engine's own export pins the same release
+appimage-runtime:x86_64 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 20251108 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+appimage-runtime:aarch64 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64 20251108 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444

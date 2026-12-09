@@ -1,0 +1,247 @@
+name: CI
+
+# Every push: pack the game's cart once with the cartwheel-lua release cartwheel-lua.lock names (no compiler, no
+# engine source: Node and that release's tools), package it for every platform from that one cart, launch the Linux
+# packages headless (Mesa's software GL and Vulkan) and check every package's contents. A v* tag (./release.sh
+# v0.1.0) also attaches the packages to the tag's GitHub release. The checks that play the cart (node
+# tests/check.mjs: GL and WebGPU through romdev) need a GPU: run them before you push.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CWL_CACHE: ${{ github.workspace }}/.cartwheel-lua/cache # the players and wasmcart-native, downloaded once a run
+
+jobs:
+  cart:
+    name: wasc (the cart)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: v
+        name: Version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="$(sed -n 's/^ *version *= *//p' project.cwproj | head -1)-${GITHUB_SHA::7}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: A tag must match project.cwproj
+        if: github.ref_type == 'tag'
+        run: |
+          want="$(sed -n 's/^ *version *= *//p' project.cwproj | head -1)"
+          [ "${GITHUB_REF_NAME#v}" = "$want" ] || { echo "the tag is $GITHUB_REF_NAME but project.cwproj says version = $want" >&2; exit 1; }
+      - name: Pack the release cart
+        run: node scripts/package.mjs wasc "${{ steps.v.outputs.version }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-wasc
+          path: out/release/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7 # the very cart every native package carries
+        with:
+          name: cart
+          path: build/release/*.wasc
+          if-no-files-found: error
+
+  linux:
+    name: linux-${{ matrix.arch }}
+    needs: cart
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Tools (the AppImage's squashfs) and what the player runs with (Mesa's software GL and Vulkan, SDL's libraries)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends squashfs-tools \
+            libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri libgbm1 mesa-vulkan-drivers libvulkan1 \
+            libasound2t64 libpulse0 libsamplerate0 libxss1 libxcursor1 libxi6 libxrandr2 libdecor-0-0 \
+            libwayland-client0 libwayland-egl1 libwayland-cursor0 libxkbcommon0
+      - uses: actions/download-artifact@v8
+        with:
+          name: cart
+          path: build/release
+      - name: Package
+        run: CWL_REPACK=0 node scripts/package.mjs linux-${{ matrix.arch }} "${{ needs.cart.outputs.version }}"
+      - name: Launch the AppImage and the .tar.gz headless, WebGPU and GL (and the control)
+        run: node tests/launch.mjs out/release --arch ${{ matrix.arch }}
+      - name: Contents
+        run: |
+          cp "build/release/$(ls build/release | head -1)" "out/release/$(sed -n 's/^ *app *= *//p' project.cwproj | head -1)-${{ needs.cart.outputs.version }}.wasc"
+          node tests/contents.mjs out/release --only linux-${{ matrix.arch }}
+          rm out/release/*.wasc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: out/release/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: launch-linux-${{ matrix.arch }}
+          path: out/launch/*
+          retention-days: 7
+
+  windows:
+    name: windows-x64
+    needs: cart
+    runs-on: ubuntu-24.04 # nothing is compiled: the cart goes beside wasmcart-native's released Windows player
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: cart
+          path: build/release
+      - name: Package
+        run: CWL_REPACK=0 node scripts/package.mjs windows-x64 "${{ needs.cart.outputs.version }}"
+      - name: Contents
+        run: |
+          cp "build/release/$(ls build/release | head -1)" "out/release/$(sed -n 's/^ *app *= *//p' project.cwproj | head -1)-${{ needs.cart.outputs.version }}.wasc"
+          node tests/contents.mjs out/release --only windows-x64
+          rm out/release/*.wasc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-x64
+          path: out/release/*
+          if-no-files-found: error
+
+  macos:
+    name: macos-arm64 and macos-x64 (signed ad hoc)
+    needs: cart
+    runs-on: macos-15 # codesign exists only on a Mac
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: cart
+          path: build/release
+      - name: Package (signed ad hoc)
+        run: CWL_REPACK=0 CWL_SIGN=required node scripts/package.mjs macos-arm64,macos-x64 "${{ needs.cart.outputs.version }}"
+      - name: Contents and signatures
+        run: |
+          cp "build/release/$(ls build/release | head -1)" "out/release/$(sed -n 's/^ *app *= *//p' project.cwproj | head -1)-${{ needs.cart.outputs.version }}.wasc"
+          node tests/contents.mjs out/release --only macos-arm64,macos-x64
+          rm out/release/*.wasc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-macos
+          path: out/release/*
+          if-no-files-found: error
+
+  android:
+    name: android-arm64
+    needs: cart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: "Android SDK build tools and platform (no NDK: the player comes prebuilt)"
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+      - uses: actions/download-artifact@v8
+        with:
+          name: cart
+          path: build/release
+      - name: Package
+        run: CWL_REPACK=0 node scripts/package.mjs android-arm64 "${{ needs.cart.outputs.version }}"
+      - name: Contents
+        run: |
+          cp "build/release/$(ls build/release | head -1)" "out/release/$(sed -n 's/^ *app *= *//p' project.cwproj | head -1)-${{ needs.cart.outputs.version }}.wasc"
+          node tests/contents.mjs out/release --only android-arm64
+          rm out/release/*.wasc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-android-arm64
+          path: out/release/*
+          if-no-files-found: error
+
+  android-launch:
+    name: android-arm64 (launch on an emulator)
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-android-arm64
+          path: apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install, start, and the game is still running 30 s later with its cart loaded (x86_64 image running the arm64 APK)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            id=$(sed -n 's/^ *app_id *= *//p' project.cwproj) && adb install -r apk/*.apk && adb logcat -c && adb shell monkey -p "$id" -c android.intent.category.LAUNCHER 1 && sleep 30 && adb logcat -d > logcat.txt; grep -iE 'wasmcart' logcat.txt | tail -20; adb shell pidof "$id" || (tail -80 logcat.txt; exit 1)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-logcat
+          path: logcat.txt
+          retention-days: 7
+
+  release:
+    name: Release
+    needs: [cart, linux, windows, macos, android, android-launch]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir files
+          cp release/release-*/* files/
+          ls -l files
+          n=$(ls files | wc -l)
+          [ "$n" -eq 9 ] || { echo "expected 9 files (the wasc, 2 x tar.gz and AppImage, windows, 2 x macOS, the apk), found $n" >&2; exit 1; }
+          (cd files && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes files/*

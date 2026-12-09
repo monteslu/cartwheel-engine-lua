@@ -1,0 +1,4 @@
+# The cartwheel-lua release this game is built with: its tools, its player carts and the native players they export
+# with. scripts/cwl.mjs downloads that release's tools once into .cartwheel-lua/. Move it to take a newer release
+# (https://github.com/monteslu/cartwheel-engine-lua/releases), then pack and run the checks again.
+version = 0.121.0-1

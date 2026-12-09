@@ -20,7 +20,9 @@
 // release starts again at -1. So a tag is refused unless
 //   - it reads v<engine>-<n>, n from 1 up, with no leading zero;
 //   - <engine> is the engine SDK scripts/deps.lock pins (every cartwheel-sdk line and the API data);
-//   - CHANGELOG.md has a section "## <engine>-<n>" (the release notes are that section).
+//   - CHANGELOG.md has a section "## <engine>-<n>" (the release notes are that section);
+//   - the game template (templates/starter/cartwheel-lua.lock) pins this very version, so a game made from the
+//     release builds with it (in the static checks, only its engine part is held to the pinned engine).
 //
 // `assets` needs both players built (./build.sh and RELEASE=1 BUILD=build-rel ./build.sh leave them in
 // build/player/) and the bytecode compiler (build/tools/luac.wasm). It writes:
@@ -32,6 +34,8 @@
 //   glowyard-<v>.wasc                   the second example, Glow Yard
 //   tramontane-<v>.wasc                 the board example, Tramontane, against three computer seats
 //   pirates-<v>.wasc                    the action example, Pirates
+//   cartwheel-lua-android-<v>.zip       the Android player kit (scripts/android-player.sh leaves it in build/android/kit):
+//                                       tools/export-native.mjs makes a game's APK from it with no compiler
 //   cartwheel-lua-api-docs-<v>.zip      the generated Lua API reference (docs/api)
 //   SHA256SUMS.txt
 //
@@ -73,7 +77,9 @@ function changelogSection(version, text = readFileSync(join(ROOT, 'CHANGELOG.md'
 /**
  * Why a tag may not be released, or null when it may.
  * @param {string} tag
- * @param {{ engine?: string, changelog?: string }} [against] the pinned engine and the changelog's text (this tree's by default)
+ * @param {{ engine?: string, changelog?: string, template?: string, exact?: boolean }} [against] the pinned engine, the
+ *   changelog's text and the template's cartwheel-lua.lock (this tree's by default); exact: the template must pin the
+ *   tag's version itself, not only its engine (a release; the static checks hold the engine part alone)
  * @returns {{ error: string } | { version: string, engine: string, iteration: number }}
  */
 export function checkTag(tag, against = {}) {
@@ -95,6 +101,13 @@ export function checkTag(tag, against = {}) {
   }
   const version = `${engine}-${n}`;
   if (changelogSection(version, against.changelog) === null) return { error: `CHANGELOG.md has no section "## ${version}": a release's notes are its changelog section` };
+  const lockText = against.template ?? (against.engine === undefined ? readFileSync(join(ROOT, 'templates/starter/cartwheel-lua.lock'), 'utf8') : null);
+  if (lockText !== null) {
+    const pin = /^\s*version\s*=\s*(\S+)\s*$/m.exec(lockText)?.[1];
+    if (!pin) return { error: 'templates/starter/cartwheel-lua.lock names no version' };
+    if (against.exact && pin !== version) return { error: `templates/starter/cartwheel-lua.lock pins ${pin}, not ${version}: a game made from this release must build with it (set version = ${version})` };
+    if (!against.exact && pin.replace(/-\d+$/, '') !== engine) return { error: `templates/starter/cartwheel-lua.lock pins ${pin}, which is not on engine ${engine}: move it with the engine pins` };
+  }
   return { version, engine, iteration: +n };
 }
 
@@ -143,6 +156,17 @@ function selfTest() {
     if (!ok) failed++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} release: a lock without ${drop} is refused${ok ? `: ${errs[0].slice(0, 100)}` : ''}`);
   }
+  const tpl = (v, exact) => ({ ...against, template: `version = ${v}\n`, exact });
+  const expectT = (tag, a, why, what) => {
+    const r = checkTag(tag, a);
+    const ok = why === null ? !r.error : !!r.error && why.test(r.error);
+    if (!ok) failed++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} release ${what}${ok ? (r.error ? `: ${r.error.slice(0, 110)}` : '') : `: got ${JSON.stringify(r)}`}`);
+  };
+  expectT('v0.117.8-2', tpl('0.117.8-2', true), null, 'accepts v0.117.8-2 with the template pinning 0.117.8-2');
+  expectT('v0.117.8-2', tpl('0.117.8-1', true), /pins 0\.117\.8-1, not 0\.117\.8-2/, 'refuses v0.117.8-2 with the template pinning 0.117.8-1');
+  expectT('v0.117.8-2', tpl('0.117.8-1', false), null, 'lets the static checks pass a template on the pinned engine');
+  expectT('v0.117.8-2', tpl('0.116.0-3', false), /not on engine 0\.117\.8/, 'refuses a template pinning another engine');
   // this tree's own pins (every engine pin read from scripts/deps.lock, not a stand-in): the first release on the
   // pinned engine is accepted once its changelog section exists, and a tag of the engine the tree moved from is not
   const pinned = engineVersion();
@@ -175,7 +199,7 @@ function selfTest() {
 /** every file under dir (not build trees, caches, the fetched dependencies), as paths relative to ROOT */
 function tree(dir, out = []) {
   for (const n of readdirSync(join(ROOT, dir)).sort()) {
-    if (/^(build[^/]*|out|deps|node_modules|\.cwcache)$/.test(n) || n.startsWith('.pack-')) continue;
+    if (/^(build[^/]*|out|deps|node_modules|\.cwcache|\.cartwheel-lua)$/.test(n) || n.startsWith('.pack-')) continue;
     const rel = `${dir}/${n}`, st = statSync(join(ROOT, rel));
     if (st.isDirectory()) tree(rel, out);
     else if (st.isFile()) out.push(rel);
@@ -184,7 +208,7 @@ function tree(dir, out = []) {
 }
 
 async function assets(tag) {
-  const t = checkTag(tag);
+  const t = checkTag(tag, { exact: true });
   if (t.error) { console.error(`release: ${t.error}`); process.exit(1); }
   const v = t.version, out = resolve(opt('out', join(ROOT, 'dist')));
   const players = { release: join(ROOT, 'build/player/player-release.wasc'), dev: join(ROOT, 'build/player/player-dev.wasc') };
@@ -192,10 +216,24 @@ async function assets(tag) {
   for (const f of [players.release, players.dev, luac]) {
     if (!existsSync(f)) { console.error(`release: no ${f}: build both players first (./build.sh, then RELEASE=1 BUILD=build-rel ./build.sh)`); process.exit(1); }
   }
+  const kit = join(ROOT, 'build/android/kit');
+  if (!existsSync(join(kit, 'kit.json'))) { console.error(`release: no Android player kit in ${kit}: scripts/android-player.sh builds it`); process.exit(1); }
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const names = { release: `cartwheel-lua-player-${v}.wasc`, dev: `cartwheel-lua-player-${v}-dev.wasc` };
   for (const k of ['release', 'dev']) copyFileSync(players[k], join(out, names[k]));
+  // the Android player kit: a game's APK is made from it (tools/export-native.mjs --target android-arm64)
+  const androidName = `cartwheel-lua-android-${v}.zip`;
+  const kitFiles = [];
+  const walkKit = (d, rel) => {
+    for (const n of readdirSync(d).sort()) {
+      const full = join(d, n), r = rel ? `${rel}/${n}` : n;
+      if (statSync(full).isDirectory()) walkKit(full, r);
+      else kitFiles.push({ name: `cartwheel-lua-android-${v}/${r}`, data: readFileSync(full), store: /\.so$/.test(n) });
+    }
+  };
+  walkKit(kit, '');
+  writeZip(join(out, androidName), kitFiles);
   // the examples, packed as anyone packs a game: onto the release player, bytecode
   for (const game of ['lanterntrail', 'glowyard', 'tramontane', 'pirates']) {
     await pack({ game: join(ROOT, 'examples', game), release: true, player: players.release, luac, out: join(out, `${game}-${v}.wasc`), work: join(ROOT, 'build', 'release-pack', game) });
@@ -205,6 +243,7 @@ async function assets(tag) {
   const meta = {
     version: v, engine: t.engine,
     players: Object.fromEntries(['release', 'dev'].map((k) => [k, { file: names[k], sha256: sha256(readFileSync(players[k])) }])),
+    android: { file: androidName, sha256: sha256(readFileSync(join(out, androidName))) },
   };
   const files = [
     ...['cartwheel-lua.mjs', 'pack.mjs', 'dev.mjs', 'export-native.mjs', 'luac.mjs'].map((f) => `tools/${f}`),
@@ -241,6 +280,7 @@ export function systemPinProblems(lock = pins()) {
 export function expectedAssets(v) {
   return [
     `cartwheel-lua-player-${v}.wasc`, `cartwheel-lua-player-${v}-dev.wasc`, `cartwheel-lua-tools-${v}.zip`, `cartwheel-lua-api-docs-${v}.zip`,
+    `cartwheel-lua-android-${v}.zip`,
     ...['lanterntrail', 'glowyard', 'tramontane', 'pirates'].map((g) => `${g}-${v}.wasc`),
     ...Object.keys(SYSTEMS).map((s) => systemArchive(v, s)),
   ];
@@ -312,6 +352,10 @@ async function system(tag) {
     version: v, engine: t.engine, system: sys,
     players: Object.fromEntries(['release', 'dev'].map((k) => [k, { file: players[k], sha256: sha256(readFileSync(join(from, players[k]))) }])),
   };
+  // the Android player kit stays a file of the release (the tools download it when a game is exported for Android)
+  const androidKit = `cartwheel-lua-android-${v}.zip`;
+  if (!existsSync(join(from, androidKit))) fail(`no ${join(from, androidKit)}: run \`assets\` first (or pass --from)`);
+  meta.android = { file: androidKit, sha256: sha256(readFileSync(join(from, androidKit))) };
 
   // the tools, the template, the docs
   const files = [
@@ -409,6 +453,7 @@ function notes(tag) {
     `- \`cartwheel-lua-tools-${v}.zip\`: the tools (pack a game, the dev loop, native export), the starter template and the docs. Needs Node 20 or later, nothing else.`,
     `- \`cartwheel-lua-player-${v}.wasc\` and \`cartwheel-lua-player-${v}-dev.wasc\`: the prebuilt player, release and dev. The tools download the one they need.`,
     `- \`lanterntrail-${v}.wasc\`, \`glowyard-${v}.wasc\`, \`tramontane-${v}.wasc\`, \`pirates-${v}.wasc\`: the example games, ready to run in any wasmcart host.`,
+    `- \`cartwheel-lua-android-${v}.zip\`: the Android player (wasmcart-android on wasmcart-native's host, prebuilt): the tools make a game's APK from it with the Android SDK's build tools and a JDK, no compiler.`,
     `- \`cartwheel-lua-api-docs-${v}.zip\`: the Lua API reference.`,
     '',
     `Pin this exact tag (\`v${v}\`): tools that read versions as semver take the \`-${t.iteration}\` for a pre-release.`,
@@ -418,7 +463,7 @@ function notes(tag) {
 const cmd = argv[0];
 if (cmd === 'check' && argv.includes('--self-test')) selfTest();
 else if (cmd === 'check') {
-  const r = checkTag(opt('tag', ''));
+  const r = checkTag(opt('tag', ''), { exact: true });
   if (r.error) { console.error(`release: ${r.error}`); process.exit(1); }
   console.log(`release: ${opt('tag')} is version ${r.version} on engine ${r.engine}, which is the pinned SDK`);
 } else if (cmd === 'assets') await assets(opt('tag', ''));

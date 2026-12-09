@@ -152,6 +152,12 @@ jobs:
       - name: A native export is assembled for every target
         shell: bash
         run: node tools/export-native.mjs here/glowyard.wasc --target all -o here/export
+      - name: The release packages of the template, made on this machine (no AppImage, no APK here; macOS signs them)
+        shell: bash
+        run: |
+          node tools/export-native.mjs here/starter.wasc --release --target wasc,linux-x64,linux-arm64,windows-x64,macos-arm64,macos-x64 \
+            --no-appimage --project templates/starter -o here/release
+          ls -l here/release
 
   # every system's archive, built on its own runner and used there with no Node installed (systems.yml says what
   # each runner proves)

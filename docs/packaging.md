@@ -70,22 +70,69 @@ tables alone, `-DCWL_FULL_PLAYER=OFF` a player linked for one game with that gam
 
 ```sh
 node tools/export-native.mjs <game.wasc or game dir> [--target linux-x86_64] [--zip]
+node tools/export-native.mjs <game.wasc or game dir> --release [--target <t>,...] [--version <v>] [--project <dir>]
 ```
 
-A native program of a Lua game is its cart inside wasmcart-native's player: the same cart, the same Lua and JIT,
-in a window. Measured on the whole game, that is as fast as or faster than a player compiled natively with plain
-Lua. Nothing is compiled, so any target can be made on any machine: `--target all`, or a list of
-`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64`, `windows-x86_64` (the targets wasmcart-native
-releases a player for; `scripts/deps.lock` pins the release and each archive's SHA-256).
+A native program of a Lua game is its cart inside wasmcart-native's player: the same cart, the same Lua and JIT
+on V8, in a window. Measured on the whole game, that is as fast as or faster than a player compiled natively with
+plain Lua. Nothing is compiled, so any desktop target can be made on any machine: `linux-x86_64`, `linux-aarch64`,
+`macos-aarch64`, `macos-x86_64`, `windows-x86_64` (the targets wasmcart-native releases a player for;
+`scripts/deps.lock` pins the release, 0.17.0, and each archive's SHA-256), or their release names `linux-x64`,
+`linux-arm64`, `macos-arm64`, `macos-x64`, `windows-x64`. Without `--release`, `--target all` is the five.
 
-The export is a folder: the player (`wasmcart-run`), its `wgpu/` directory, `<name>.wasc`, a launcher (`<name>`,
-`<name>.command` on macOS, `<name>.bat` on Windows) and a `README.txt`. `--zip` also writes a `.zip` of it.
+Without `--release` the export is a folder: the player (`wasmcart-run`), its `wgpu/` directory, `<name>.wasc`, a
+launcher (`<name>`, `<name>.command` on macOS, `<name>.bat` on Windows) and a `README.txt`. `--zip` also
+writes a `.zip` of it.
 
 With wasmcart-native 0.17.0, the pinned release, the game runs on WebGPU (Vulkan on Linux, Metal on macOS,
 Direct3D 12 on Windows) or on OpenGL ES (`WASMCART_NO_WGPU=1`), and takes the dev loop's requests while it runs
 (`--debug-file`: `cartwheel-lua run`). Both backends drew the starter game right on Linux (a pool run of the
 linux-x64 archive); the macOS and Windows players are run only by CI's systems job (`.github/workflows/systems.yml`).
 
+### Release packages
+
+`--release` writes what a game's GitHub release attaches, named as the C starter's releases name them (`<app>` the
+cart's name, `<v>` `--version` or the cart's); `all`, the default, is every row:
+
+| Target | Files | Made with |
+|---|---|---|
+| `wasc` | `<app>-<v>.wasc` | the cart itself: any wasmcart host (a browser, Node, the native players, RetroArch) |
+| `linux-x64`, `linux-arm64` | `<app>-<v>-linux-x64.tar.gz`, `.AppImage` | Node; the AppImage also needs `mksquashfs` (squashfs-tools) and takes the AppImage runtime pinned in `scripts/deps.lock` (`--no-appimage` skips it) |
+| `windows-x64` | `<app>-<v>-windows-x64.zip` | Node |
+| `macos-arm64`, `macos-x64` | `<app>-<v>-macos-arm64.zip` | Node; signed ad hoc with `codesign` when made on a Mac (`--sign required` fails elsewhere, `CODESIGN_IDENTITY` names a Developer ID) |
+| `android-arm64` | `<app>-<v>-android-arm64-debug.apk` | the Android player kit, the Android SDK's build tools (aapt2, zipalign, apksigner) and a JDK; no NDK, no Gradle |
+
+Every package carries the cart byte for byte. What is in them:
+
+- **Linux**: the folder above in a `.tar.gz`, with a `.desktop` entry (and the icon from the project's `art`).
+  The AppImage is the AppImage runtime and a squashfs of an AppDir whose `AppRun` starts the player on the cart.
+  An AppImage is read-only and the player saves beside the cart, so `AppRun` runs the cart through a link in
+  `$XDG_DATA_HOME/<app_id>/` (`~/.local/share`), and the save lands there.
+- **Windows**: the folder above. The player is a console program, so a console window opens beside the game's.
+- **macOS**: `<Title>.app`: `Contents/MacOS/<app>` is a launcher that runs `Contents/Resources/player/wasmcart-run`
+  (with its libraries and `wgpu/` beside it, as wasmcart-native ships them) on `Contents/Resources/<app>.wasc`
+  through a link in `~/Library/Application Support/<app_id>/` (saves land there, and the signed bundle is never
+  written to). On a Mac every Mach-O file is signed, then the bundle, `codesign --verify --deep --strict` checks it,
+  and `ditto` zips it (keeping the launcher's signature). Not notarized: the README inside says how to open it.
+- **Android**: `aapt2` links the kit's manifest (the game's `app_id`, version and name; the player's "open a
+  .wasc" entries taken out, since a game is not a player) and resources (the project's icon, else the kit's); the
+  kit's `classes.dex` and libraries and the cart are added (stored), `zipalign` aligns the libraries to 16 KB pages,
+  `apksigner` signs it with Android's debug key (`~/.android/debug.keystore`, else one made once in the cache) or
+  with `--keystore <file> --keystore-alias <alias>` (passwords in `CWL_ANDROID_STORE_PASSWORD`,
+  `CWL_ANDROID_KEY_PASSWORD`) for a store. Android 13 or later (libnode's floor), arm64.
+
+`--project <dir>` gives `app_id` and the title (`title`, else `name`, in `project.cwproj`); a game directory as the
+input is its own project. `--json` prints one line a target.
+
+### The Android player kit
+
+`scripts/android-player.sh` builds wasmcart-android once, with its own Gradle and NDK build, on the sources
+`scripts/deps.lock` pins (`android:*`: wasmcart-android, wasmcart-native at the release the desktop players are,
+SDL, libnode) and `patches/wasmcart-android`, and keeps what a game's APK needs in `build/android/kit`: the merged
+manifest, `classes.dex`, `lib/arm64-v8a/libmain.so` (the player: SDL, wasmcart-native's host, V8) and
+`libSDL2.so`, the default icon, the licenses, `kit.json`. The release attaches it as
+`cartwheel-lua-android-<v>.zip`, and a released tools archive downloads it (its `release.json` names it);
+`--android-kit` or `CWL_ANDROID_KIT` names another.
 ## A system's archive
 
 A release has an archive for each system (`cartwheel-lua-<version>-<system>`: linux-x64, linux-arm64, macos-arm64,
@@ -114,6 +161,7 @@ the static checks, and attaches:
 | `cartwheel-lua-tools-<v>.zip` | the tools, the starter template, the docs, the pins, `release.json` |
 | `cartwheel-lua-player-<v>.wasc`, `cartwheel-lua-player-<v>-dev.wasc` | the player, release and dev |
 | `lanterntrail-<v>.wasc`, `glowyard-<v>.wasc` | the example games |
+| `cartwheel-lua-android-<v>.zip` | the Android player kit (above) |
 | `cartwheel-lua-api-docs-<v>.zip` | the Lua API reference |
 | `SHA256SUMS.txt` | |
 

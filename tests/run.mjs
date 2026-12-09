@@ -3,7 +3,8 @@
 //   node tests/run.mjs static              no GPU: the generated files are current, the coverage check and its
 //                                          controls, the binding test covers every header family, tools/pack.mjs
 //                                          packs as the engine's build does (needs a built player: ./build.sh), the
-//                                          release rules (scripts/release.mjs)
+//                                          release rules (scripts/release.mjs), every release package of the starter
+//                                          template carries its cart (tests/export.mjs)
 //   node tests/run.mjs gpu [--gpu gl|webgpu|both] [--tree build|build-rel]
 //                                          through romdev: Lantern Trail in Lua plays the C game (game.hash),
 //                                          the generated bindings answer as C does
@@ -80,6 +81,8 @@ function staticChecks() {
   control('packing onto a file that is no cart', ['tests/pack.mjs', '--control', 'not-a-cart'], /is not a ZIP archive/);
   // the release rules: a tag's engine part is the pinned SDK's, and the changelog has its section
   check(['scripts/release.mjs', 'check', '--self-test']);
+  check(['tests/export.mjs']);
+  control('a release whose Windows package carries another game\'s cart', ['tests/export.mjs', '--control', 'other-cart'], /FAIL export: mygame-0\.1\.0-windows-x64\.zip: its cart is not the released \.wasc/);
 }
 function packedChecks() {
   check(['tests/packed.mjs', ...opt('gpu'), '--control', join(ROOT, 'examples/lanterntrail/build-pergame/cart-wgpu/carts/lanterntrail.wasc')]);

@@ -1,5 +1,5 @@
 -- A starting point: push a block around and collect three gems. Change anything; with the dev loop running
--- (cartwheel-lua run <this directory>) a save shows in the running game, where it was.
+-- (cartwheel-lua run ., or node scripts/cwl.mjs dev . on romdev) a save shows in the running game, where it was.
 --
 --   init()            once, when the engine is up
 --   fixed_update(dt)  one tick of the game, 60 a second: all game logic goes here
@@ -18,10 +18,10 @@ local GEMS, SPEED, HALF_W, HALF_D = 3, 5, 5.4, 3.9
 
 local G = persist.game
 if not G then
-  G = { x = 0, z = 2.5, found = 0, taken = { false, false, false }, act = {} }
+  G = { x = 0, z = 2.5, found = 0, taken = { false, false, false }, act = {}, fields = {} }
   persist.game = G
 end
-local act = G.act
+local act, fields = G.act, G.fields
 local N = nil -- nodes: looked up on the first tick, and again after a reload
 local hud = { found = -1, text = "" }
 local style = { size = 0, outline_width = 2, wrap_width = 0, align = 0, color = { r = 1, g = 1, b = 1, a = 1 } }
@@ -42,6 +42,8 @@ function init()
   act.left, act.right = cw.action_find("move_left"), cw.action_find("move_right")
   act.forward, act.back = cw.action_find("move_forward"), cw.action_find("move_back")
   act.accept = cw.action_find("ui_accept")
+  -- what the checks read (tests/check.mjs): the same numbers the HUD and the world show
+  fields.found, fields.x = cw.debug_field("game.found", "i32"), cw.debug_field("game.x_cm", "i32")
 end
 
 function fixed_update(dt)
@@ -66,6 +68,8 @@ function fixed_update(dt)
       end
     end
   end
+  cw.debug_set(fields.found, G.found)
+  cw.debug_set(fields.x, math.floor(G.x * 100 + 0.5))
 end
 
 function render()

@@ -1,2 +1,6 @@
-build/
+/build/
+/out/
+/.cartwheel-lua/
 .cwcache/
+*.wasc
+romdev.log

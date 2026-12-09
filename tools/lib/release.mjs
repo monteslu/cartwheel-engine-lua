@@ -196,3 +196,45 @@ export async function findNativePlayer(target, { say = () => {} } = {}) {
   }
   return { dir, exe, version: pin.version };
 }
+
+/** a file scripts/deps.lock pins, downloaded once into the cache (the AppImage runtimes) */
+export async function pinnedFile(name, { say = () => {} } = {}) {
+  const pin = pins().get(name);
+  if (!pin) throw new Error(`scripts/deps.lock pins no ${name}`);
+  return cached(join(cacheDir(), name.replace(/[:]/g, '-') + '-' + pin.version), pin.url, pin.sha256, say);
+}
+
+/**
+ * The Android player kit (scripts/android-player.sh): a directory with kit.json, AndroidManifest.xml, classes.dex,
+ * lib/arm64-v8a/ and res/. In order: the path given (or CWL_ANDROID_KIT; a directory or its .zip), one built in this
+ * checkout (build/android/kit), the cache, a download from this release (release.json names it).
+ */
+export async function findAndroidKit({ given = process.env.CWL_ANDROID_KIT, say = () => {} } = {}) {
+  const isKit = (d) => existsSync(join(d, 'kit.json')) && existsSync(join(d, 'classes.dex'));
+  if (given) {
+    const g = resolve(given);
+    if (existsSync(g) && isKit(g)) return g;
+    if (existsSync(g) && g.endsWith('.zip')) {
+      const dir = join(cacheDir(), 'android-kit-' + sha256(readFileSync(g)).slice(0, 16));
+      if (!isKit(dir)) { rmSync(dir, { recursive: true, force: true }); unzip(readFileSync(g), dir, { strip: 1 }); }
+      if (isKit(dir)) return dir;
+    }
+    throw new Error(`${given} is not an Android player kit (a directory or .zip scripts/android-player.sh makes)`);
+  }
+  const built = join(ROOT, 'build', 'android', 'kit');
+  if (isKit(built)) return built;
+  const rel = release();
+  if (!rel.released || !rel.android) {
+    throw new Error('no Android player kit: build it (scripts/android-player.sh leaves build/android/kit; it needs the Android NDK), ' +
+      'or pass --android-kit <a cartwheel-lua-android .zip from a release>');
+  }
+  const dir = join(cacheDir(), rel.version, 'android-kit'), stamp = join(dir, '.sha256');
+  if (!isKit(dir) || !existsSync(stamp) || readFileSync(stamp, 'utf8').trim() !== rel.android.sha256) {
+    const buf = await download(`https://github.com/${REPO}/releases/download/v${rel.version}/${rel.android.file}`, rel.android.sha256, say);
+    rmSync(dir, { recursive: true, force: true });
+    unzip(buf, dir, { strip: 1 });
+    if (!isKit(dir)) throw new Error(`${rel.android.file} is not an Android player kit`);
+    writeFileSync(stamp, rel.android.sha256 + '\n');
+  }
+  return dir;
+}

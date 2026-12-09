@@ -1,0 +1,17 @@
+wasmcart-android's native build lists the wasmcart-native host sources of the release it pins as a submodule;
+wasmcart-native 0.17.0's host also needs the GL state tracker, the WebGPU imports (inert without Dawn),
+the GL/WebGPU share and the compiled-code cache.
+
+--- a/native/CMakeLists.txt
++++ b/native/CMakeLists.txt
+@@ -34,6 +34,10 @@
+     ${WC_NATIVE}/src/cart_host.cpp
+     ${WC_NATIVE}/src/gl_imports.cpp
+     ${WC_NATIVE}/src/gl_procs.c
++    ${WC_NATIVE}/src/gl_track.c
++    ${WC_NATIVE}/src/wgpu_imports.cpp
++    ${WC_NATIVE}/src/wgpu_gl_share.cpp
++    ${WC_NATIVE}/src/code_cache.cpp
+     ${WC_NATIVE}/src/asset_loader.c
+     ${WC_NATIVE}/deps/miniz.c
+     ${WC_NATIVE}/deps/cJSON.c

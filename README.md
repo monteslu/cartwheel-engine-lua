@@ -116,8 +116,16 @@ For a native program of it:
 node tools/export-native.mjs mygame --target linux-x86_64   # or macos-aarch64, windows-x86_64, ..., all
 ```
 
-makes a folder with the game, wasmcart-native's player and a launcher, on any machine for any target.
-[docs/packaging.md](docs/packaging.md) has the options, what the native player needs, and how a pack is made.
+makes a folder with the game, wasmcart-native's player and a launcher, on any machine for any target. For a
+release of a game, every package at once, named as a game's GitHub release attaches them:
+
+```sh
+node tools/export-native.mjs mygame --release   # out: the .wasc, Linux .tar.gz and .AppImage (x64, arm64), Windows,
+                                                # macOS .app zips (arm64, x64), the Android APK
+```
+
+`templates/starter` is a whole game repository that does this in CI on every tag (its README, "Releases").
+[docs/packaging.md](docs/packaging.md) has the options, what each package needs, and how a pack is made.
 
 ## Versions
 
