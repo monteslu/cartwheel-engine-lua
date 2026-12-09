@@ -116,7 +116,9 @@ export async function pack(o) {
   mkdirSync(work, { recursive: true });
   const dep = join(work, 'cwpack.d');
   try {
-    const r = spawnSync(cwpack, ['--manifest', manifestFile, '--out', work, '--name', name, '--engine-root', engineRoot, '-q', '--depfile', dep, '--dep-target', 'pack'],
+    // the packer finds a directory by its last '/' alone, so Windows paths go to it with forward slashes
+    const fwd = (p) => p.replace(/\\/g, '/');
+    const r = spawnSync(cwpack, ['--manifest', fwd(manifestFile), '--out', fwd(work), '--name', name, '--engine-root', fwd(engineRoot), '-q', '--depfile', fwd(dep), '--dep-target', 'pack'],
       { stdio: ['ignore', 'inherit', 'inherit'] });
     if (r.error) throw new Error(`cannot run the asset packer ${cwpack}: ${r.error.message}`);
     if (r.status !== 0) throw new Error(`the asset packer stopped (exit ${r.status ?? r.signal}): its message is above`);
