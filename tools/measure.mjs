@@ -6,7 +6,7 @@
 // GPU back to back, median), frame95, hooks, fixed (the tick hook alone); `metrics` has them all.
 //
 //   node tools/measure.mjs --cart <.wasc> [--lang lua|c|none] [--gpu webgpu|gl] [--preset high] [--frames 900]
-//        [--window 600] [--metric <name>] [--commands 'a;b'] [--log <file.jsonl>] [--label <text>] [--diag]
+//        [--window 600] [--metric <name>] [--commands 'a;b'] [--fields a,b] [--log <file.jsonl>] [--label <text>] [--diag]
 // --diag adds `diag` to the line: what else the machine did during the run (its busy CPUs from /proc/stat, the load
 // average, the processes that used the most CPU time and the CPUs they may run on and last ran on, the CPU clocks
 // sampled once a second) and the cart's CPU time in six slices of the window, so a slow run can be told from a
@@ -34,8 +34,10 @@ async function post(tool, args) {
 }
 const FRAME = lang === 'lua' ? 'host.lua.us_frame' : 'host.game.us_frame';
 const FIELDS = lang === 'none' ? [] : lang === 'lua'
-  ? [FRAME, 'host.lua.us_fixed', 'host.lua.us_render', 'host.lua.gc_us_last', 'host.lua.gc_us_max', 'host.lua.gc_us_total', 'lua.gc_steps', 'lua.alloc_frames', 'lua.heap_kb', 'lua.jit_compiled', 'lua.jit_specialized', 'lua.jit_on', 'lua.errors', 'game.hash', 'game.ticks']
+  ? [FRAME, 'host.lua.us_fixed', 'host.lua.us_update', 'host.lua.us_render', 'host.lua.gc_us_last', 'host.lua.gc_us_max', 'host.lua.gc_us_total', 'lua.gc_steps', 'lua.alloc_frames', 'lua.heap_kb', 'lua.jit_compiled', 'lua.jit_specialized', 'lua.jit_on', 'lua.errors', 'game.hash', 'game.ticks']
   : [FRAME, 'host.game.us_fixed', 'host.game.us_render', 'game.hash', 'game.ticks'];
+// --fields a,b: more debug fields to read with every frame (a game's own state hash, a C build's host.game.us_update)
+for (const f of (opt('fields', '') || '').split(',').filter(Boolean)) if (lang !== 'none' && !FIELDS.includes(f)) FIELDS.push(f);
 const commands = ['test_run', ...(preset === 'none' ? [] : [`quality ${preset}`]), 'pipeline', ...extra];
 const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
 const stat = (a) => (a && a.length ? { mean: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(4), p50: +q(a, 0.5).toFixed(4), p95: +q(a, 0.95).toFixed(4), max: +Math.max(...a).toFixed(4) } : null);
@@ -97,6 +99,7 @@ for (let attempt = 0; attempt < 4; attempt++) {
       out.hooksUs = stat(col(FRAME));
       out.fixedUs = stat(col(FRAME.replace('us_frame', 'us_fixed')));
       out.renderUs = stat(col(FRAME.replace('us_frame', 'us_render')));
+      out.updateUs = stat(col(FRAME.replace('us_frame', 'us_update')));
       if (lang === 'lua') {
         out.gcUs = stat((col('host.lua.gc_us_last') || []).filter((v, i, a) => i === 0 || v !== a[i - 1]));
         const tot = col('host.lua.gc_us_total') || [];
@@ -116,7 +119,7 @@ for (let attempt = 0; attempt < 4; attempt++) {
 const loadFrames = await stopLoad();
 for (const w of spinners) await w.terminate();
 if (opt('with-load')) out.loadFrames = loadFrames;
-const M = { gc: out.gcUs && out.gcUs.p50 / 1000, gcmax: out.gcUs && out.gcUs.max / 1000, gcframe: out.gcFrameUs != null ? out.gcFrameUs / 1000 : undefined, gpu: out.gpuMs?.p50, hooks: out.hooksUs && out.hooksUs.p50 / 1000, fixed: out.fixedUs && out.fixedUs.p50 / 1000, frame: out.wall?.p50, frame95: out.wall?.p95, cpu95: out.cpu?.p95, cpu: out.cpu?.p50 };
+const M = { gc: out.gcUs && out.gcUs.p50 / 1000, gcmax: out.gcUs && out.gcUs.max / 1000, gcframe: out.gcFrameUs != null ? out.gcFrameUs / 1000 : undefined, gpu: out.gpuMs?.p50, hooks: out.hooksUs && out.hooksUs.p50 / 1000, fixed: out.fixedUs && out.fixedUs.p50 / 1000, fixed95: out.fixedUs && out.fixedUs.p95 / 1000, update: out.updateUs && out.updateUs.p50 / 1000, hooks95: out.hooksUs && out.hooksUs.p95 / 1000, frame: out.wall?.p50, frame95: out.wall?.p95, cpu95: out.cpu?.p95, cpu: out.cpu?.p50 };
 out.ms = M[metric];
 out.metrics = Object.fromEntries(Object.entries(M).map(([k, v]) => [k, v == null ? null : +v.toFixed(4)]));
 if (opt('log')) (await import('node:fs')).appendFileSync(resolve(opt('log')), JSON.stringify({ label: opt('label', lang), ...out }) + '\n');

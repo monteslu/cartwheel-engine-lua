@@ -9,6 +9,7 @@
  * starting "cw.name(" above its function is its entry in docs/api/. A name in
  * that table wins over a generated one (the generator leaves it out). */
 #include "gen/cwl_gen.h"
+#include <math.h>
 
 Table *cwl_node_mt, *cwl_struct_mt;
 
@@ -386,6 +387,21 @@ static int l_t3_mesh_bounding_box(lua_State *L) {
   lua_pushnumber(L, b->max.x), lua_pushnumber(L, b->max.y), lua_pushnumber(L, b->max.z);
   return 6;
 }
+/* cw.t3_mesh_set_material(mesh, index, material): puts a material in a mesh's slot (index from 0): the new one is
+ * retained and the one it replaces released, so a material the game made for the slot (cw.t3_material_clone) is
+ * released by the game after the call. Nothing happens for an object that is not a mesh or a slot it does not have. */
+static int l_t3_mesh_set_material(lua_State *L) {
+  t3_object *o = cwl_to_ptr(L, 1);
+  lua_Integer i = luaL_checkinteger(L, 2);
+  t3_material *m = cwl_to_ptr(L, 3);
+  if (!o || !m || (o->type != T3_MESH && o->type != T3_SKINNED_MESH && o->type != T3_INSTANCED_MESH)) return 0;
+  t3_mesh *mesh = (t3_mesh *)o;
+  if (i < 0 || i >= mesh->material_count || mesh->materials[i] == m) return 0;
+  t3_retain(m);
+  t3_release(mesh->materials[i]);
+  mesh->materials[i] = m;
+  return 0;
+}
 /* cw.t3_instanced_mesh_count(o) -> integer: how many instances an instanced mesh draws (0 for anything else) */
 static int l_t3_instanced_mesh_count(lua_State *L) {
   t3_object *o = cwl_to_ptr(L, 1);
@@ -543,6 +559,15 @@ static int l_shell_game_save_i32(lua_State *L) {
 
 /* ── saves ──────────────────────────────────────────────────────────── */
 
+/* cw.getenv(name) -> string or nil: an environment variable, as C's getenv gives it: the process's natively, and in
+ * a cart what the host set through the debug channel's env request (a check's or a tool's switch, such as a game's
+ * "draw no HUD"). nil when it is not set. */
+static int l_getenv(lua_State *L) {
+  const char *v = getenv(luaL_checkstring(L, 1));
+  if (v) lua_pushstring(L, v);
+  else lua_pushnil(L);
+  return 1;
+}
 /* cw.app_save_i32(index [, value]) -> integer: the program's save area (what a C game names in cw_app_desc.save) as
  * 32-bit integers, for a game that does not use the shell (cw.shell_init): reads slot `index` (from 0), writing it
  * first when a value is given; cw.save_commit() then stores it. A game on the shell keeps its data with
@@ -687,6 +712,16 @@ static int l_clock(lua_State *L) { lua_pushnumber(L, (double)cw_profile_now_ns()
 /* cw.nop(): does nothing: what crossing from Lua into C and back costs (the benchmarks time it) */
 static int l_nop(lua_State *L) { (void)L; return 0; }
 
+/* cw.sinf(x) -> number: C's sinf: the sine of a 32-bit float as a C game's float math has it (math.sin works in
+ * doubles, and its result rounded to 32 bits is now and then one step from sinf's: a port that must make a C game's
+ * numbers bit for bit uses this) */
+static int l_sinf(lua_State *L) { lua_pushnumber(L, (lua_Number)sinf((float)luaL_checknumber(L, 1))); return 1; }
+/* cw.expf(x) -> number: C's expf, as cw.sinf is C's sinf */
+static int l_expf(lua_State *L) { lua_pushnumber(L, (lua_Number)expf((float)luaL_checknumber(L, 1))); return 1; }
+/* cw.cosf(x) -> number: C's cosf, as cw.sinf is C's sinf */
+static int l_cosf(lua_State *L) { lua_pushnumber(L, (lua_Number)cosf((float)luaL_checknumber(L, 1))); return 1; }
+/* cw.acosf(x) -> number: C's acosf, as cw.sinf is C's sinf */
+static int l_acosf(lua_State *L) { lua_pushnumber(L, (lua_Number)acosf((float)luaL_checknumber(L, 1))); return 1; }
 /* ── C structs from Lua: cw.new, cw.get, cw.set, cw.read, cw.write ──── */
 
 static int ref_structs = LUA_NOREF, ref_keys = LUA_NOREF; /* C type name -> index in cwl_structs; field name -> key index */
@@ -868,8 +903,8 @@ static const luaL_Reg cw_hand[] = {
   H(save_read), H(story_save), H(debug_field), H(debug_command),
   /* what Lua needs besides */
   H(node_id), H(node_set_float), H(node_set_vec3), H(node_set_color), H(t3_object_get), H(t3_object_set), H(t3_object_matrix_world),
-  H(t3_mesh_bounding_box), H(t3_instanced_mesh_count), H(res_gltf_animation_count), H(res_gltf_animation), H(shell_game_save_i32),
-  H(debug_set), H(error), H(warn), H(info), H(clock), H(nop), H(new), H(at), H(get), H(set), H(read), H(write), H(sizeof), H(peek), H(poke), H(buffer), H(app_save_i32), H(hash32_at), H(bytes),
+  H(t3_mesh_bounding_box), H(t3_mesh_set_material), H(t3_instanced_mesh_count), H(res_gltf_animation_count), H(res_gltf_animation), H(shell_game_save_i32),
+  H(debug_set), H(error), H(warn), H(info), H(clock), H(nop), H(sinf), H(expf), H(cosf), H(acosf), H(new), H(at), H(get), H(set), H(read), H(write), H(sizeof), H(peek), H(poke), H(buffer), H(app_save_i32), H(getenv), H(hash32_at), H(bytes),
   { NULL, NULL }
 };
 

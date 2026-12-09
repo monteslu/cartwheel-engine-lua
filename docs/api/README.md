@@ -163,16 +163,23 @@ Written by hand in `player/bind.c`: what Lua needs that is no engine function.
 - `cw.t3_object_set(o, field, value)`: sets "visible", "cast_shadow" or "receive_shadow" (cw.set(o, "t3_object", field, value) writes any field)
 - `cw.t3_object_matrix_world(o [, instance]) -> 16 numbers`: its world matrix (column-major); with an instance index of an instanced mesh, the world matrix times that instance's matrix
 - `cw.t3_mesh_bounding_box(mesh) -> minx, miny, minz, maxx, maxy, maxz`: its geometry's local box (computed when it has none); nothing for an object that is not a mesh
+- `cw.t3_mesh_set_material(mesh, index, material)`: puts a material in a mesh's slot (index from 0): the new one is retained and the one it replaces released, so a material the game made for the slot (cw.t3_material_clone) is released by the game after the call. Nothing happens for an object that is not a mesh or a slot it does not have.
 - `cw.t3_instanced_mesh_count(o) -> integer`: how many instances an instanced mesh draws (0 for anything else)
 - `cw.res_gltf_animation_count(res) -> integer`: how many animations a loaded glTF resource has; nothing when it did not load
 - `cw.res_gltf_animation(res, index) -> pointer, string`: the clip (for cw.anim_from_t3_clip) and its name; index from 0
 - `cw.shell_game_save_i32(index [, value]) -> integer`: the game's save data (cw_shell_game_save) as 32-bit integers: reads slot `index` (from 0), writing it first when a value is given. game_save_size is in bytes (4 a slot).
+- `cw.getenv(name) -> string or nil`: an environment variable, as C's getenv gives it: the process's natively, and in a cart what the host set through the debug channel's env request (a check's or a tool's switch, such as a game's "draw no HUD"). nil when it is not set.
+- `cw.app_save_i32(index [, value]) -> integer`: the program's save area (what a C game names in cw_app_desc.save) as 32-bit integers, for a game that does not use the shell (cw.shell_init): reads slot `index` (from 0), writing it first when a value is given; cw.save_commit() then stores it. A game on the shell keeps its data with cw.shell_game_save_i32 instead: the shell owns this area there.
 - `cw.debug_set(cell, value [, index])`: writes a cell made by cw.debug_field (index from 0); a "bytes" cell takes a string (cut to the cell's size, always ending in a zero byte). A table as the value writes its items from `index` on in one call (an array a game keeps and publishes every frame).
 - `cw.error(message)`: logs at error level (the engine's cw_error)
 - `cw.warn(message)`: logs at warning level (the engine's cw_warn)
 - `cw.info(message)`: logs at info level (the engine's cw_info)
 - `cw.clock() -> number`: seconds on the monotonic clock, for timing code (cw.time is the engine's frame time, which stands still inside a frame; never feed this one to the simulation)
 - `cw.nop()`: does nothing: what crossing from Lua into C and back costs (the benchmarks time it)
+- `cw.sinf(x) -> number`: C's sinf: the sine of a 32-bit float as a C game's float math has it (math.sin works in doubles, and its result rounded to 32 bits is now and then one step from sinf's: a port that must make a C game's numbers bit for bit uses this)
+- `cw.expf(x) -> number`: C's expf, as cw.sinf is C's sinf
+- `cw.cosf(x) -> number`: C's cosf, as cw.sinf is C's sinf
+- `cw.acosf(x) -> number`: C's acosf, as cw.sinf is C's sinf
 - `cw.new(type [, count]) -> struct`: a zeroed C struct of that type (count of them in a row, 1 when left out), owned by Lua: pass it where a call takes a pointer to one (cw.rng_seed(cw.new("cw_rng"), 7))
 - `cw.at(pointer, type, index) -> pointer`: the index-th struct (from 0) of an array of them (a cw.new with a count, or an array the engine gave); valid as long as the array is
 - `cw.get(pointer, type, field) -> value`: one field of a C struct by name (a vector as a table {x =, y =, z =}, a nested struct as a table, a pointer as light userdata)

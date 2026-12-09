@@ -31,7 +31,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps
-          key: deps-${{ hashFiles('scripts/deps.lock', 'patches/**') }}
+          key: deps-${{ hashFiles('scripts/deps.lock', 'patches/**', 'examples/pirates/assets.lock') }}
       - name: Build the dev player and the Lua carts
         run: ONLY=lua ./build.sh
       # the C games the Lua ports are measured against, on the same engine release: an engine release that breaks
@@ -57,12 +57,47 @@ jobs:
           cp examples/tramontane/build/cart-wgpu/carts/tramontane.wasc ci-out/tramontane-lua-dev.wasc
           cp examples/tramontane-c/build/cart-wgpu/carts/tramontane.wasc ci-out/tramontane-c-dev.wasc
           cp examples/tramontane/out/rules.json ci-out/tramontane-rules.json
+          node tools/pack.mjs examples/pirates --release --player ci-out/player-dev.wasc -o ci-out/pirates.wasc
           (cd ci-out && sha256sum starter.wasc glowyard.wasc > packs.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: player-and-packs
           path: ci-out
           retention-days: 7
+
+  # The action example both ways, side by side: Pirates as the C game its home repository has (examples/pirates-c)
+  # and as its Lua port (examples/pirates), built against the same engine release and held to the same checks. No
+  # runner has a GPU, so the games run as native programs under Mesa's software renderer for a few frames and
+  # simulate a minute of an AI race (3,600 ticks) without drawing it: both must reach the same state, number for number,
+  # and the cost of a tick is printed for both (and each piece's cost an object), so an engine release or a change
+  # here that slows the Lua side shows in this job's log, and fails it past a wide bound. Frame times need a GPU:
+  # they are measured through the GPU pool for each release, not here.
+  pirates:
+    name: Pirates in C and in Lua, side by side (no GPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools the build needs, and Mesa's software renderers for the runs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri mesa-vulkan-drivers libvulkan1
+      - name: The pinned dependencies (the engine SDK and its toolchain, Lua, three.c, the game's assets)
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ hashFiles('scripts/deps.lock', 'patches/**', 'examples/pirates/assets.lock') }}
+      - name: Build Pirates in C (cart and native) and in Lua (native)
+        run: ONLY=pirates NATIVE=1 ./build.sh
+      - name: "C: no button is named in the game's text (and the check's control)"
+        run: node examples/pirates/tests/run.mjs prompts --build c
+      - name: "Lua: the same check"
+        run: node examples/pirates/tests/run.mjs prompts --build lua
+      - name: The same race simulated in C and in Lua, the same state; the cost of a tick in each
+        run: node examples/pirates/tests/run.mjs simcost --build lua
 
   pack:
     name: Pack on ${{ matrix.os }}

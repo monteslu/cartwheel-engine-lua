@@ -43,4 +43,6 @@ world.lua
 fx.lua
 sound.lua
 hud.lua
+requests.lua
+bench.lua
 auto.lua

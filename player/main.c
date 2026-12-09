@@ -92,7 +92,7 @@ static double compile_ns;
 static char *inbox;
 static size_t heap_last;
 static double frame_us;
-static float us_fixed, us_render; /* the last frame, split by hook (host.lua.us_fixed, host.lua.us_render) */
+static float us_fixed, us_update, us_render; /* the last frame, split by hook (host.lua.us_fixed, host.lua.us_update, host.lua.us_render) */
 static double fixed_us;
 static int32_t gc_gen; /* lua.gc_gen: 1 while the collector is generational */
 static float arena_kb; /* lua.arena_kb, lua.arena_overflow */
@@ -712,6 +712,7 @@ static void init(void *user) {
   cw_debug_field("host.lua.gc_us_total", &cwl_st.gc_us_total, CW_DBG_F64, 1);
   cw_debug_f32("host.lua.us_frame", &cwl_st.lua_us_frame);
   cw_debug_f32("host.lua.us_fixed", &us_fixed);
+  cw_debug_f32("host.lua.us_update", &us_update);
   cw_debug_f32("host.lua.us_render", &us_render);
   cw_debug_f32("host.lua.gc_us_max", &cwl_st.gc_us_max);
   cw_debug_f32("host.lua.gc_us_last", &cwl_st.gc_us_last);
@@ -820,6 +821,7 @@ static void render(void *user, double alpha) {
   frame_us = (double)(cw_profile_now_ns() - t0) * 1e-3;
   us_render = (float)frame_us;
   us_fixed = (float)fixed_us;
+  us_update = (float)update_us;
   frame_us += fixed_us + update_us;
   fixed_us = 0;
   update_us = 0;

@@ -8,7 +8,8 @@
 --   world.lua   the scene: islands, harbors, ships, cargo, and each frame's visuals
 --   fx.lua, sound.lua   particles and generated sounds
 --   hud.lua     the HUD and the title, pause and result screens
---   main.lua    the hooks, the input map, the settings, the debug fields and requests the checks use
+--   requests.lua   the debug requests the checks use (the C game's cmd_*)
+--   main.lua    the hooks, the input map, the settings and the debug fields the checks read
 --
 -- The simulation runs only in fixed_update from the input snapshot, with every float rounded as the C game holds
 -- it, so the debug field pirates.hash is the same number in both games at every tick.
@@ -19,6 +20,8 @@ local sim = require "sim"
 local world = require "world"
 local hud = require "hud"
 local snd = require "sound"
+local requests = require "requests"
+local bench = require "bench"
 local AUTO = pcall(require, "auto") -- pirates_auto packs auto.lua: four captains sailed by the game, no input
 
 local CAPTAINS, SHIPS = st.CAPTAINS, st.SHIPS
@@ -121,12 +124,15 @@ function init()
   if save_get(0) == SAVE_MAGIC and save_get(1) ~= 0 then cw.quality_restore(save_get(1)) end
   if save_get(0) == SAVE_MAGIC then cw.text_scale_restore(save_get(2) & 0xff) end
   cw.quality_on_change(quality_changed)
+  G.no_lightmap = cw.getenv("PIRATES_NO_LIGHTMAP") ~= nil -- dev: the maps lit in real time, for a before and after
   st.hooks.build_map = world.build_map
   world.setup()
   G.post = cw.node_get(G.world, "Post")
   world.apply_graphics()
   G.state = TITLE; G.mode = st.VOYAGE; G.joined = 1; G.humans = 1
   fields_init()
+  requests.register()
+  bench.register()
   if AUTO then sim.reset_match(st.RACE, 0) end
   sim.debug_update()
   fields_tick()
@@ -189,6 +195,8 @@ end
 function render(alpha)
   G.gpu_ms = cw.pipeline_gpu_ms(cw.pipeline_of(cw.scene_app_tree()))
   cw.quality_auto_measure(G.state == PLAYING and G.paused == 0)
-  hud.draw()
+  -- dev and the contrast check: no HUD. (The C game reads it with getenv from its first frame on, which a cart host
+  -- cannot set in time; cw.test_env is the engine's read for a switch a host sets after the load.)
+  if not cw.test_env("PIRATES_NO_HUD") then hud.draw() end
   fields_frame()
 end
