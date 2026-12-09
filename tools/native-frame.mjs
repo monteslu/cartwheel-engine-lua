@@ -1,0 +1,35 @@
+// Lantern Trail's frame outside romdev, for the native strategy: the game as a native program (the player with
+// plain PUC Lua: no host links JIT code there) or as the cart inside wasmcart-native (V8, the runtime JIT), through
+// the SDK's run-cart. Neither host returns debug state mid-run in a form both share, so the player measures itself:
+// the debug request `lua_frames <n>` logs the frame period (render to render; these runs are not paced by a display)
+// and the hook times over the last n frames, and this tool reads that line from the run's log. Prints one JSON line
+// with `metrics` (ms): frame (period, median), frame95, hooks, fixed.
+//
+//   node tools/native-frame.mjs --host native|wcnative [--gpu webgpu|gl] [--tree build-rel] [--frames 900] [--window 600]
+//        [--app lanterntrail_auto] [--log <file.jsonl>] [--label <text>] [--env '{"WASMCART_JIT":"0"}']
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { sdkTools } from '../examples/lanterntrail/tests/lib/romdev.mjs';
+const argv = process.argv.slice(2);
+const opt = (k, d) => (argv.includes('--' + k) ? argv[argv.indexOf('--' + k) + 1] : d);
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), GAME = join(ROOT, 'examples/lanterntrail');
+const host = opt('host'), gpu = opt('gpu', 'webgpu'), tree = opt('tree', 'build-rel'), frames = +opt('frames', 900), window = +opt('window', 600), app = opt('app', 'lanterntrail_auto');
+if (!['native', 'wcnative'].includes(host)) { console.error('usage: native-frame.mjs --host native|wcnative [--gpu webgpu|gl]'); process.exit(2); }
+mkdirSync(join(GAME, 'out'), { recursive: true });
+const log = join(GAME, 'out', `native-frame-${host}-${process.pid}.log`);
+const args = [join(sdkTools(ROOT), 'run-cart.mjs'), '--host', host, '--app', app, '--frames', String(frames), '--gpu', gpu, '--log', log,
+  '--start-cmds', `quality high;@${frames - 2} lua_frames ${window}`,
+  ...(host === 'native' ? ['--exe', join(GAME, tree, 'native', app)] : ['--cart', join(GAME, tree, 'cart-wgpu/carts', `${app}.wasc`)])];
+const r = spawnSync('node', args, { encoding: 'utf8', env: { ...process.env, CW_PROJECT_ROOT: GAME, ...JSON.parse(opt('env', '{}')) }, maxBuffer: 1 << 26 });
+let text = '';
+try { text = readFileSync(log, 'utf8'); } catch { /* no log */ }
+const m = /lua_frames (\{.*\})/.exec(text);
+if (r.status !== 0 || !m) { console.error(`native-frame: ${host} gave no lua_frames line (exit ${r.status}): ${(r.stderr || '').trim().split('\n').slice(-4).join(' | ')} ${text.trim().split('\n').slice(-3).join(' | ')}`); process.exit(1); }
+const f = JSON.parse(m[1]);
+const jit = /LUA JIT|jit/i.test(text) ? (text.split('\n').find((l) => /RUNTIME CODE GENERATION IS OFF/.test(l)) ? 'off (host)' : undefined) : undefined;
+const out = { host, gpu, frames: f, jit, metrics: { frame: +(f.period_us_p50 / 1000).toFixed(4), frame95: +(f.period_us_p95 / 1000).toFixed(4), hooks: +(f.hooks_us_p50 / 1000).toFixed(4), fixed: +(f.fixed_us_p50 / 1000).toFixed(4) } };
+out.ms = out.metrics.frame;
+if (opt('log')) appendFileSync(resolve(opt('log')), JSON.stringify({ label: opt('label', host), ...out }) + '\n');
+console.log(JSON.stringify(out));
