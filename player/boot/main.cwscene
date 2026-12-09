@@ -1,0 +1,9 @@
+[scene format=1]
+
+[node name="Main" type="Node3D"]
+
+[node name="Env" parent="." type="WorldEnvironment"]
+background = color(0.035, 0.045, 0.07, 1)
+
+[node name="Camera" parent="." type="Camera3D"]
+position = vec3(0, 1, 4)

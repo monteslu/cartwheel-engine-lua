@@ -1,0 +1,10 @@
+# The player by itself, with no game packed onto it: one screen that says so.
+# tools/pack.mjs puts a game's files in place of these.
+name = cartwheel Lua player
+app = player
+main_scene = main.cwscene
+version = 0.1.0
+app_id = org.cartwheel.luaplayer
+render.width = 960
+render.height = 540
+description = "The cartwheel Lua player with no game packed onto it."

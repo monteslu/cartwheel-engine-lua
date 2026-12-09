@@ -113,6 +113,46 @@ luac_wasm() {
   echo "$out"
 }
 
+# engine_tables: the program tables the engine release ships beside its samples, templates and games (each a
+# manifest of states and the C generated from it for this release): deps/cartwheel-engine-tables. Only those files
+# are unpacked from the engine's source archive. The prebuilt player links them (cmake/player.cmake).
+engine_tables() {
+  local d="$DEPS/cartwheel-engine-tables" line url ver sha tgz
+  line="$(grep -E "^src:cartwheel-engine[[:space:]]" "$ROOT/scripts/deps.lock")" || { echo "scripts/deps.lock pins no src:cartwheel-engine" >&2; exit 1; }
+  read -r _ url ver sha <<< "$line"
+  if [ ! -f "$d/.version" ] || [ "$(cat "$d/.version")" != "$ver $sha" ]; then
+    echo "fetching the engine's program tables $ver" >&2
+    mkdir -p "$DEPS/.dl"
+    tgz="$DEPS/.dl/cartwheel-engine-$ver.tar.gz"
+    [ -f "$tgz" ] || { curl -fsSL "$url" -o "$tgz.part" && mv -f "$tgz.part" "$tgz"; } || { echo "download failed: $url" >&2; exit 1; }
+    echo "$sha  $tgz" | sha_check || { echo "$tgz: sha256 mismatch" >&2; rm -f "$tgz"; exit 1; }
+    rm -rf "$d" && mkdir -p "$d"
+    tar -xzf "$tgz" -C "$d" --strip-components=1 --wildcards '*/programs/*.txt' '*/programs/*_gl.c' '*/programs/*_wgpu.c'
+    rm -f "$tgz" # 28 MB kept for nothing: the tables are unpacked
+    echo "$ver $sha" > "$d/.version"
+  fi
+  echo "$d"
+}
+
+# three_src: three.c at the engine's pin with patches/three.c applied (its renderer and runtime program builder,
+# which the prebuilt player compiles: cmake/player.cmake), and what the builder embeds, quickjs-ng and the three.js
+# package: deps/three.c-src, deps/quickjs, deps/three.js
+three_src() {
+  local d="$DEPS/three.c-src" rc=0 p set
+  set="$(cat "$ROOT"/patches/three.c/*.patch | sha_of)"
+  [ -f "$d/.patches" ] && [ "$(cat "$d/.patches")" = "$set" ] || rm -f "$d/.version"
+  fetch_dep src:three.c "$d" || rc=$?
+  if [ $rc -eq 10 ]; then
+    for p in "$ROOT"/patches/three.c/*.patch; do
+      [ -f "$p" ] && ( cd "$d" && patch -p1 --quiet --forward < "$p" )
+    done
+    echo "$set" > "$d/.patches"
+  elif [ $rc -ne 0 ]; then exit $rc; fi
+  fetch_dep src:quickjs "$DEPS/quickjs" || [ $? -eq 10 ]
+  fetch_dep src:three.js "$DEPS/three.js" || [ $? -eq 10 ]
+  echo "$d"
+}
+
 # starter: the pinned C starter game (Lantern Trail's art, scenes and C sources): deps/cartwheel-starter
 starter() {
   fetch_dep src:cartwheel-starter "$DEPS/cartwheel-starter" || [ $? -eq 10 ]

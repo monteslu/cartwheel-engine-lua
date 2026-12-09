@@ -1,0 +1,4 @@
+# What the game ships. tools/pack.mjs packs these (and what the scene refers to) onto the player.
+project.cwproj
+main.cwscene
+main.lua

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the carts: Lantern Trail in Lua on the player
-# (examples/lanterntrail/build/cart-wgpu/carts/lanterntrail.wasc and
+# Build the player cart (examples/lanterntrail/build/cart-wgpu/carts/player.wasc, copied to build/player/ for the
+# tools) and Lantern Trail in Lua packed onto it (carts/lanterntrail.wasc and
 # lanterntrail_auto.wasc) and, for measuring against, the same game in C from
 # the pinned starter (deps/cartwheel-starter/build/cart-wgpu/carts/). The
 # first run fetches the engine SDK (and its API data), Lua with the JIT, and the starter. The bindings the player
@@ -18,6 +18,8 @@ host=$(host_target)
 native=$(sdk "$host")
 cart=$(sdk cart-wgpu)
 lua_src >/dev/null
+engine_tables >/dev/null # the program tables the prebuilt player links
+three_src >/dev/null     # three.c (its runtime program builder), quickjs-ng and three.js
 luac=$(luac_wasm) # a release packs bytecode
 api_json >/dev/null
 node "$ROOT/tools/gen-bindings.mjs" --check >/dev/null || { node "$ROOT/tools/gen-bindings.mjs" --check; exit 1; }
@@ -38,7 +40,15 @@ if [ "${ONLY:-lua}" = lua ] || [ -z "${ONLY:-}" ]; then
   # shellcheck disable=SC2086
   configure_cart "$game" ${CMAKE_ARGS:-}
   ninja -C "$game/$tree/cart-wgpu"
-  echo "built examples/lanterntrail/$tree/cart-wgpu/carts/lanterntrail.wasc (Lua)"
+  echo "built examples/lanterntrail/$tree/cart-wgpu/carts/lanterntrail.wasc (Lua) and player.wasc (the player by itself)"
+  # the player the tools pack games onto (tools/pack.mjs looks here): the plain build's, never a variant's
+  if [ -z "${CMAKE_ARGS:-}" ]; then
+    kind=$([ -n "${RELEASE:-}" ] && echo release || echo dev)
+    mkdir -p "$ROOT/build/player"
+    cp -f "$game/$tree/cart-wgpu/carts/player.wasc" "$ROOT/build/player/player-$kind.wasc.tmp"
+    mv -f "$ROOT/build/player/player-$kind.wasc.tmp" "$ROOT/build/player/player-$kind.wasc"
+    echo "the $kind player: build/player/player-$kind.wasc"
+  fi
   # the binding benchmarks: the same loops in Lua and in C
   # shellcheck disable=SC2086
   configure_cart "$ROOT/examples/bench" ${CMAKE_ARGS:-}

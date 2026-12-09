@@ -1,0 +1,5 @@
+# The same game playing itself (the checks and the pictures run it): autopilot.lua steers the wisp.
+project.cwproj
+main.cwscene
+main.lua
+autopilot.lua

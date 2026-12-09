@@ -57,6 +57,9 @@ void cwl_signals_touch(void);                              /* nodes were freed: 
 void cwl_signals_frame(lua_State *L);                      /* the end of a frame */
 extern uint32_t cwl_signals_live;
 
+/* programs.c (a player with its own programs, CWL_FULL_PLAYER): its debug fields */
+void cwl_programs_fields(void);
+
 /* arena.c: the Lua state's private memory (a lua_Alloc), and how much of it is in use */
 void *cwl_arena_alloc(void *ud, void *ptr, size_t osize, size_t nsize);
 typedef struct cwl_arena_stats {

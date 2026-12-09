@@ -3,6 +3,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(bindtest C CXX)
 find_package(cartwheel REQUIRED CONFIG)
+set(CWL_FULL_PLAYER OFF) # these draw next to nothing: no program tables, no builder
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/player.cmake)
 cwl_add_game(bindtest PACK ${CMAKE_CURRENT_SOURCE_DIR}/roots.txt)
 cw_add_app(cbindtest SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/c/main.c PACK ${CMAKE_CURRENT_SOURCE_DIR}/roots_c.txt)

@@ -1,0 +1,137 @@
+--- a/src/renderer_gen.inc
++++ b/src/renderer_gen.inc
+@@ -442,6 +442,10 @@
+       best = t3_builder_build(name, be, err, sizeof err);
+       if (!best) { snprintf(msg, sizeof msg, "%s: the runtime builder failed: %s", name, err); gen_note((t3_renderer *)r, msg); }
+     }
++#ifdef T3_BUILDER_QUIET
++    /* a player whose programs come from the builder by design: a state it built is drawn and is not a missing one */
++    if (best) return best;
++#endif
+ #endif
+     bool exact = false;
+     const t3_gen_program *cover = best || !r->cover_on ? NULL : gen_cover_find(r, key, inert, &exact);
+@@ -1297,6 +1301,21 @@
+     char name[96];
+     snprintf(name, sizeof name, "%s+x%s", base, t3__extension_name(m->extension));
+     src = gen_by_name(r, name);
++#ifdef T3_BUILDER
++    /* build the caster program now (once: t3_builder_build remembers a state that failed) */
++    if (!src) {
++      char err[1024], msg[1400];
++      t3_gen_backend be = T3_GEN_GL;
++#ifdef T3_WGPU
++      if (r->wgpu) be = T3_GEN_WGPU;
++#endif
++      src = t3_builder_build(name, be, err, sizeof err);
++      if (!src && err[0]) { snprintf(msg, sizeof msg, "%s: the runtime builder failed: %s", name, err); gen_note(r, msg); }
++#ifndef T3_BUILDER_QUIET
++      if (src) gen_record_missing_name(r, name);   /* (built, and still a state for the table) */
++#endif
++    }
++#endif
+     if (!src && r->cover_on) src = gen_cover_caster(r, name, base, m->extension);
+     if (!src) gen_record_missing_name(r, name);
+   }
+--- a/src/builder.c
++++ b/src/builder.c
+@@ -274,7 +274,36 @@
+   return p;
+ }
+ 
++/* An embedder's hook around each build (NULL: none): phase 0 before the capture, 1 after a program was built,
++ * 2 after a build that failed (err holds why). The embedder times builds and lists them with it. */
++void (*t3_builder_hook)(const char *state, int wgpu, int phase, const char *err);
++static const t3_gen_program *builder_build(const char *state, t3_gen_backend backend, char *err, size_t cap);
++/* the states whose build failed, a backend each: asked again, they fail at once with an empty message (a caller
++ * that is not keeping its own list would otherwise run the capture again on every draw) */
++static char **failed[2];
++static int n_failed[2], cap_failed[2];
+ const t3_gen_program *t3_builder_build(const char *state, t3_gen_backend backend, char *err, size_t cap) {
++  int b = backend == T3_GEN_WGPU;
++  for (int i = 0; i < n_failed[b]; i++)
++    if (!strcmp(failed[b][i], state)) { if (cap) err[0] = 0; return NULL; }
++  if (t3_builder_hook) t3_builder_hook(state, b, 0, NULL);
++  const t3_gen_program *p = builder_build(state, backend, err, cap);
++  if (!p) {
++    if (n_failed[b] == cap_failed[b]) {
++      cap_failed[b] = cap_failed[b] ? cap_failed[b] * 2 : 16;
++      failed[b] = realloc(failed[b], (size_t)cap_failed[b] * sizeof *failed[b]);
++      T3_CHECK_ALLOC(failed[b]);
++    }
++    size_t n = strlen(state) + 1;
++    char *copy = malloc(n);
++    T3_CHECK_ALLOC(copy);
++    memcpy(copy, state, n);
++    failed[b][n_failed[b]++] = copy;
++  }
++  if (t3_builder_hook) t3_builder_hook(state, b, p ? 1 : 2, p ? NULL : err);
++  return p;
++}
++static const t3_gen_program *builder_build(const char *state, t3_gen_backend backend, char *err, size_t cap) {
+   const char *be = backend == T3_GEN_WGPU ? "wgpu" : "gl";
+   char *primary = bcapture(state, be, false, err, cap);
+   if (!primary) return NULL;
+--- a/tools/builder-entry.mjs
++++ b/tools/builder-entry.mjs
+@@ -33,8 +33,24 @@
+   const answers = JSON.parse(g.__t3_answers);
+   const THREE = await import('three.webgpu.js');
+   core.init({
+-    THREE, TSL: null, threeVersion: THREE.REVISION === '187' ? '0.187.0' : THREE.REVISION, probe, debug: false,
+-    loadExtension: () => { throw new Error('extensions are not available at runtime'); },
++    // (TSL is loaded only by a state with an extension: a thenable, so a plain state does not pay for it)
++    THREE, TSL: { then: (ok, no) => import('three.tsl.js').then(ok, no) }, threeVersion: THREE.REVISION === '187' ? '0.187.0' : THREE.REVISION, probe, debug: false,
++    // an embedder's extension modules, embedded beside the tools (tools/embed-builder.mjs): x<name> is the module
++    // <name>.mjs, and x<a>_<b> applies the parts a and b in that order (their MRT outputs merged), as the offline
++    // tools compose them. A name with no module embedded fails the build, and the state is listed as missing.
++    loadExtension: async (name) => {
++      const parts = [];
++      for (const p of name.split('_')) parts.push(await import(p + '.mjs'));
++      if (parts.length === 1) return parts[0];
++      return {
++        name,
++        apply: async (ctx) => {
++          const out = {};
++          for (const m of parts) { const r = await m.apply(ctx); if (r && r.mrt) out.mrt = { ...(out.mrt || {}), ...r.mrt }; }
++          return out;
++        },
++      };
++    },
+     makeDevice: async (be, features, world) => {
+       if (be === 'wgpu') {
+         const m = mockWGPU(answers, world.w, world.h, features.includes('cm') ? 'compat' : 'default');
+--- a/tools/embed-builder.mjs
++++ b/tools/embed-builder.mjs
+@@ -2,18 +2,29 @@
+ // builder entry and the capture tools beside it, the GPU answers, and three.js's
+ // node renderer from the package tools/fetch-builder-deps.sh fetched.
+ //
+-//   node tools/embed-builder.mjs <three package dir> <out .c>
++//   node tools/embed-builder.mjs <three package dir> <out .c> [extension module .mjs ...]
++//
++// Extension modules (an embedder's generator extensions and the helpers they import) are embedded under their
++// file names, which the builder's module loader resolves imports by: the names must be distinct.
+ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+ import { join, dirname, basename } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ 
+ const TOOLS = dirname(fileURLToPath(import.meta.url));
+-const [pkg, out] = process.argv.slice(2);
++const [pkg, out, ...extensions] = process.argv.slice(2);
+ if (!pkg || !out) { console.error('usage: embed-builder.mjs <three package dir> <out .c>'); process.exit(2); }
+ const files = [
+   ...['builder-entry.mjs', 'capture-core.mjs', 'mock-gpu.mjs', 'program-model.mjs', 'gpu-answers.json'].map((f) => join(TOOLS, f)),
+   join(pkg, 'build', 'three.webgpu.js'), join(pkg, 'build', 'three.core.js'), join(pkg, 'build', 'three.tsl.js'),
++  ...extensions,
+ ];
++{
++  const seen = new Map();
++  for (const f of files) {
++    if (seen.has(basename(f))) { console.error(`embed-builder: two files named ${basename(f)}: ${seen.get(basename(f))} and ${f}`); process.exit(1); }
++    seen.set(basename(f), f);
++  }
++}
+ let c = `/* GENERATED by tools/embed-builder.mjs. Do not edit.
+  * three.js is MIT licensed, Copyright 2010-2026 three.js authors; see LICENSE.three.js. */
+ #include <stddef.h>

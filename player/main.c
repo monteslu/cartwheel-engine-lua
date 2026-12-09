@@ -699,6 +699,9 @@ static void init(void *user) {
 #endif
   lua_setglobal(L, "cw");
 
+#ifdef CWL_PLAYER_PROGRAMS
+  cwl_programs_fields(); /* programs.c: the player's program table and the states built at run time */
+#endif
   cw_debug_field("host.lua.us_total", &cwl_st.lua_us_total, CW_DBG_F64, 1);
   cw_debug_field("host.lua.gc_us_total", &cwl_st.gc_us_total, CW_DBG_F64, 1);
   cw_debug_f32("host.lua.us_frame", &cwl_st.lua_us_frame);

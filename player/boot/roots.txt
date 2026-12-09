@@ -1,0 +1,4 @@
+# The player's own pack: the screen it shows when no game was packed onto it.
+project.cwproj
+main.cwscene
+main.lua

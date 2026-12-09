@@ -1,0 +1,17 @@
+# Glow Yard: a small game made only of Lua and a scene file. No models, no textures, no compile step.
+name = Glow Yard
+app = glowyard
+main_scene = main.cwscene
+version = 0.1.0
+app_id = org.cartwheel.glowyard
+description = "Carry a wisp of light around a dark yard and wake its five statues. A cartwheel Lua example."
+# Movement binds the stick and the d-pad (some pads have no stick)
+input.move_left = key:a, key:left, pad:left, axis:lx-
+input.move_right = key:d, key:right, pad:right, axis:lx+
+input.move_forward = key:w, key:up, pad:up, axis:ly-
+input.move_back = key:s, key:down, pad:down, axis:ly+
+input.ui_accept = key:return, key:space, pad:south
+render.width = 960
+render.height = 540
+render.msaa = 4
+render.vsync = true

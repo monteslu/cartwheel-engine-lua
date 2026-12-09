@@ -3,6 +3,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(luabench C CXX)
 find_package(cartwheel REQUIRED CONFIG)
+set(CWL_FULL_PLAYER OFF) # these draw next to nothing: no program tables, no builder
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/player.cmake)
 cwl_add_game(luabench PACK ${CMAKE_CURRENT_SOURCE_DIR}/roots.txt)
 # the benches run by themselves and log their results (selfrun.lua): for hosts with no debug channel to ask
