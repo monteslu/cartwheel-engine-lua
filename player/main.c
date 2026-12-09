@@ -7,6 +7,8 @@
  *
  *   function init() end              -- once, the engine is up
  *   function fixed_update(dt) end    -- one simulation tick
+ *   function update(dt) end          -- once a drawn frame, before the scene is drawn (optional: what a C game's
+ *                                    -- cw_app_desc.update does; move nodes here so the frame shows them)
  *   function render(alpha) end       -- one drawn frame
  *
  * The engine's calls are the table `cw` (bind.c). `require "name"` runs the
@@ -73,7 +75,7 @@ void luaJ_getstats(int out[8]); /* patches/lua-wasm-jit */
 lua_State *cwl_L;
 cwl_stats cwl_st;
 
-static int ref_init = LUA_NOREF, ref_fixed = LUA_NOREF, ref_render = LUA_NOREF;
+static int ref_init = LUA_NOREF, ref_fixed = LUA_NOREF, ref_update = LUA_NOREF, ref_render = LUA_NOREF;
 
 /* reload state */
 static uint32_t generation, reloads, reverts;
@@ -306,6 +308,8 @@ static void snapshot_push(lua_State *L) {
   lua_setfield(L, -2, "init");
   lua_rawgeti(L, LUA_REGISTRYINDEX, ref_fixed);
   lua_setfield(L, -2, "fixed_update");
+  lua_rawgeti(L, LUA_REGISTRYINDEX, ref_update);
+  lua_setfield(L, -2, "update");
   lua_rawgeti(L, LUA_REGISTRYINDEX, ref_render);
   lua_setfield(L, -2, "render");
 }
@@ -323,6 +327,7 @@ static void snapshot_restore(lua_State *L, int idx) {
   cwl_nodetype_restore(L);
   hook_from(L, idx, "init", &ref_init);
   hook_from(L, idx, "fixed_update", &ref_fixed);
+  hook_from(L, idx, "update", &ref_update);
   hook_from(L, idx, "render", &ref_render);
 }
 
@@ -346,6 +351,7 @@ static bool run_files(char *err, size_t n) {
   }
   take_hook(L, "init", &ref_init);
   take_hook(L, "fixed_update", &ref_fixed);
+  take_hook(L, "update", &ref_update);
   take_hook(L, "render", &ref_render);
   return true;
 }
@@ -783,6 +789,20 @@ static void fixed_update(void *user, double dt) {
   fixed_us += (double)(cw_profile_now_ns() - t0) * 1e-3;
 }
 
+/* the frame's update, before the scene is drawn: its time counts with the tick's (the hooks' total), not as a tick */
+static double update_us;
+static void update(void *user, double dt) {
+  (void)user;
+  lua_State *L = cwl_L;
+  if (!L || ref_update == LUA_NOREF) return;
+  if (revert_pending) revert();
+  uint64_t t0 = cw_profile_now_ns();
+  lua_rawgeti(L, LUA_REGISTRYINDEX, ref_update);
+  lua_pushnumber(L, dt);
+  cwl_call(1, 0, "update");
+  update_us += (double)(cw_profile_now_ns() - t0) * 1e-3;
+}
+
 static void render(void *user, double alpha) {
   (void)user;
   lua_State *L = cwl_L;
@@ -800,8 +820,9 @@ static void render(void *user, double alpha) {
   frame_us = (double)(cw_profile_now_ns() - t0) * 1e-3;
   us_render = (float)frame_us;
   us_fixed = (float)fixed_us;
-  frame_us += fixed_us;
+  frame_us += fixed_us + update_us;
   fixed_us = 0;
+  update_us = 0;
   cwl_st.lua_us_total += frame_us;
   cwl_st.lua_us_frame = (float)frame_us;
   ring_hooks[slot] = (float)frame_us;
@@ -818,7 +839,7 @@ static void render(void *user, double alpha) {
 cw_app_desc cw_main(int argc, char **argv) {
   (void)argc, (void)argv;
   cw_scene_register_builtin_types();
-  static cw_app_desc app = { .width = 960, .height = 540, .debug = true, .init = init, .fixed_update = fixed_update, .render = render };
+  static cw_app_desc app = { .width = 960, .height = 540, .debug = true, .init = init, .fixed_update = fixed_update, .update = update, .render = render };
   cw_project_apply_app(&app); /* render.* and the name from project.cwproj */
   app.save = cw_shell_save_region(); /* the shell's settings and the game's save data, kept between runs */
   app.save_size = cw_shell_save_region_size();

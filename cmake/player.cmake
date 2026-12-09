@@ -124,7 +124,10 @@ if(CWL_FULL_PLAYER)
   endif()
   # first, so its programs win a tie: the starter game's, generated for this release (./build.sh hands the same table
   # to the C build it is measured against)
+  # (and after it the tables of this repository's other games that have a C build beside the Lua one: the same
+  # programs on both sides of a comparison, and none built while a check or a timing runs)
   if(CWL_PLAYER_TABLES)
+    list(PREPEND _cwl_manifests ${CWL_ROOT}/examples/pirates-c/programs/pirates.txt)
     list(PREPEND _cwl_manifests ${CWL_ROOT}/examples/lanterntrail/programs/game.txt)
     # (and after it the table of Tramontane, the board game with a C build beside the Lua one: the same programs on
     # both sides of a comparison, and none built while a check or a timing runs)

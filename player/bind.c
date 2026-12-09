@@ -543,6 +543,18 @@ static int l_shell_game_save_i32(lua_State *L) {
 
 /* ── saves ──────────────────────────────────────────────────────────── */
 
+/* cw.app_save_i32(index [, value]) -> integer: the program's save area (what a C game names in cw_app_desc.save) as
+ * 32-bit integers, for a game that does not use the shell (cw.shell_init): reads slot `index` (from 0), writing it
+ * first when a value is given; cw.save_commit() then stores it. A game on the shell keeps its data with
+ * cw.shell_game_save_i32 instead: the shell owns this area there. */
+static int l_app_save_i32(lua_State *L) {
+  int32_t *p = cw_shell_save_region();
+  lua_Integer i = luaL_checkinteger(L, 1);
+  if (!p || i < 0 || (size_t)(i + 1) * 4 > cw_shell_save_region_size()) return luaL_error(L, "save slot %d is outside the save area", (int)i);
+  if (!lua_isnoneornil(L, 2)) p[i] = (int32_t)luaL_checkinteger(L, 2);
+  lua_pushinteger(L, p[i]);
+  return 1;
+}
 /* cw.save_open(store, size) -> boolean: binds a store (cw.new("cw_save_store")) to a zeroed block of `size` bytes
  * that lives as long as the program */
 static int l_save_open(lua_State *L) {
@@ -857,7 +869,7 @@ static const luaL_Reg cw_hand[] = {
   /* what Lua needs besides */
   H(node_id), H(node_set_float), H(node_set_vec3), H(node_set_color), H(t3_object_get), H(t3_object_set), H(t3_object_matrix_world),
   H(t3_mesh_bounding_box), H(t3_instanced_mesh_count), H(res_gltf_animation_count), H(res_gltf_animation), H(shell_game_save_i32),
-  H(debug_set), H(error), H(warn), H(info), H(clock), H(nop), H(new), H(at), H(get), H(set), H(read), H(write), H(sizeof), H(peek), H(poke), H(buffer), H(hash32_at), H(bytes),
+  H(debug_set), H(error), H(warn), H(info), H(clock), H(nop), H(new), H(at), H(get), H(set), H(read), H(write), H(sizeof), H(peek), H(poke), H(buffer), H(app_save_i32), H(hash32_at), H(bytes),
   { NULL, NULL }
 };
 

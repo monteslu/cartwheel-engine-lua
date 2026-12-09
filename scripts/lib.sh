@@ -175,3 +175,25 @@ starter() {
   fetch_dep src:cartwheel-starter "$DEPS/cartwheel-starter" || [ $? -eq 10 ]
   echo "$DEPS/cartwheel-starter"
 }
+
+# pirates_assets: the art, sound, scene and baked light of Pirates (examples/pirates in Lua, examples/pirates-c in
+# C), one file at a time from the commit the C was copied at (examples/pirates/assets.lock: sha256 and path a line):
+# deps/pirates-assets
+pirates_assets() {
+  local d="$DEPS/pirates-assets" lock="$ROOT/examples/pirates/assets.lock" base commit sha path
+  base="$(sed -n 's/^base //p' "$lock")"; commit="$(sed -n 's/^commit //p' "$lock")"
+  if [ ! -f "$d/.version" ] || [ "$(cat "$d/.version")" != "$(sha_of < "$lock")" ]; then
+    echo "fetching Pirates' assets at ${commit:0:7}" >&2
+    while read -r sha path; do
+      case "$sha" in '#'*|commit|base|'') continue ;; esac
+      if [ ! -f "$d/$path" ] || ! echo "$sha  $d/$path" | sha_check 2>/dev/null; then
+        mkdir -p "$(dirname "$d/$path")"
+        curl -fsSL "$base/$path" -o "$d/$path.part" || { echo "download failed: $base/$path" >&2; exit 1; }
+        echo "$sha  $d/$path.part" | sha_check || { echo "$d/$path: sha256 mismatch" >&2; rm -f "$d/$path.part"; exit 1; }
+        mv -f "$d/$path.part" "$d/$path"
+      fi
+    done < "$lock"
+    sha_of < "$lock" > "$d/.version"
+  fi
+  echo "$d"
+}
