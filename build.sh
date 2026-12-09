@@ -4,7 +4,8 @@
 # lanterntrail_auto.wasc) and, for measuring against, the same game in C from
 # the pinned starter (deps/cartwheel-starter/build/cart-wgpu/carts/). The
 # first run fetches the engine SDK, Lua with the JIT, and the starter.
-#   RELEASE=1 ./build.sh    carts as releases ship them (ThinLTO, wasm-opt)
+#   RELEASE=1 ./build.sh    carts as releases ship them (ThinLTO, wasm-opt, the .lua files as bytecode;
+#                           CMAKE_ARGS=-DCWL_BYTECODE=OFF packs the source instead)
 #   ONLY=lua|c ./build.sh   one of the two
 #   NATIVE=1 ./build.sh     the benchmarks as native programs too (examples/bench/build/native)
 #   CMAKE_ARGS="-DCWL_JIT_OFF=ON" BUILD=build-nojit ONLY=lua ./build.sh   a variant in its own tree
@@ -14,6 +15,7 @@ host=$(host_target)
 native=$(sdk "$host")
 cart=$(sdk cart-wgpu)
 lua_src >/dev/null
+luac=$(luac_wasm) # a release packs bytecode
 st=$(starter)
 dev=$([ -n "${RELEASE:-}" ] && echo OFF || echo ON)
 tree=${BUILD:-build}
@@ -23,7 +25,7 @@ configure_cart() {
   local src=$1; shift
   cmake -S "$src" -B "$src/$tree/cart-wgpu" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -Dcartwheel_DIR="$cart/lib/cmake/cartwheel" -DCMAKE_TOOLCHAIN_FILE="$cart/cmake/cart.cmake" \
-    -DCW_CWPACK="$native/bin/cwpack" -DCW_CART_DEV="$dev" "$@" >/dev/null
+    -DCW_CWPACK="$native/bin/cwpack" -DCW_CART_DEV="$dev" -DCWL_LUAC="$luac" "$@" >/dev/null
 }
 
 if [ "${ONLY:-lua}" = lua ] || [ -z "${ONLY:-}" ]; then

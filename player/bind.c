@@ -720,6 +720,9 @@ static const luaL_Reg cw_funcs[] = {
   F(debug_field), F(debug_set), F(debug_command), F(error), F(info), F(time), F(nop), { NULL, NULL }
 };
 
+void cwl_push_node(lua_State *L, cw_node n) { push_node(L, n); }
+cw_node cwl_to_node(lua_State *L, int idx) { return to_node(L, idx); }
+
 int cwl_open_cw(lua_State *L) {
   keys_init(L);
   lua_newtable(L);

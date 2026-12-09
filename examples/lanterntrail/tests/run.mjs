@@ -1,7 +1,7 @@
 // ./test.sh: every check, in order, each with its control. Prints one line per result; exit 1 when any failed.
 //
 //   node tests/run.mjs [check ...] [--gpu gl|webgpu]
-// Checks: prompts (no GPU); budget, programs, grounding, flash, newcomer, gates, text (the cart through romdev, on GL
+// Checks: prompts (no GPU); budget, programs, grounding, flash, newcomer, devloop, gates, text (the cart through romdev, on GL
 // and WebGPU). A check's GL and WebGPU legs run at the same time (two romdev hosts), its lines printed leg by leg.
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
@@ -55,6 +55,8 @@ const CHECKS = {
   grounding: () => legs('tests/grounding.mjs'),
   flash: () => legs('tests/flash.mjs'),
   newcomer: () => legs('tests/newcomer.mjs'),
+  // the dev loop: a reload keeps the game's state, errors show and the old code runs on (each with its control)
+  devloop: () => legs('tests/devloop.mjs'),
   // the engine's gate runner, romdev alone: GL the reference, the WebGPU leg against it, a control per leg
   gates: () => node([join(sdkTools(ROOT), '..', 'tests', 'gate.mjs'), '--hosts', 'romdev', '--gpu', gpus.length > 1 ? 'both' : gpus[0]]),
   // the engine's text size check over every screen, and its control: the same screens at half the text size

@@ -72,6 +72,22 @@ lua_src() {
   echo "$d"
 }
 
+# luac_wasm: the bytecode compiler tools/luac.mjs runs (tools/luac/main.c with the player's Lua, as a WASI
+# program): build/tools/luac.wasm, rebuilt when its source or the Lua pin changes
+luac_wasm() {
+  local lua out="$ROOT/build/tools/luac.wasm" cc="$SDKS/cart-wgpu/deps/wasi-sdk/bin/clang" f srcs=()
+  lua="$(lua_src)"
+  if [ ! -f "$out" ] || [ "$ROOT/tools/luac/main.c" -nt "$out" ] || [ "$lua/.version" -nt "$out" ]; then
+    mkdir -p "$(dirname "$out")"
+    for f in lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes lparser lstate lstring ltable ltm lundump lvm lzio lauxlib; do
+      srcs+=("$lua/vendor/lua/src/$f.c")
+    done
+    "$cc" --target=wasm32-wasip1 -O2 -mllvm -wasm-enable-sjlj -Dl_signalT=int -w -I"$lua/vendor/lua/src" -I"$lua/runtime/jit" \
+      "$ROOT/tools/luac/main.c" "${srcs[@]}" -lsetjmp -o "$out"
+  fi
+  echo "$out"
+}
+
 # starter: the pinned C starter game (Lantern Trail's art, scenes and C sources): deps/cartwheel-starter
 starter() {
   fetch_dep src:cartwheel-starter "$DEPS/cartwheel-starter" || [ $? -eq 10 ]
