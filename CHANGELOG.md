@@ -3,6 +3,18 @@
 Each release is built on one cartwheel engine release and carries its version plus an iteration number:
 `0.117.8-1` is the first release on engine 0.117.8.
 
+## 0.117.8-3
+
+Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
+
+- Tramontane, a board game against computer seats, ported from C to Lua (`examples/tramontane`), with its C source
+  beside it (`examples/tramontane-c`). The two builds give the same game state and the same pictures, and CI
+  builds and checks both. Released as `tramontane-0.117.8-3.wasc`.
+- Known: while a Hard computer seat thinks, the Lua build's frame is about four times the C build's. The
+  engine's game-tree search calls into Lua tens of thousands of times a frame; a later release reduces that.
+- The player gains `cw.poke`, `cw.buffer`, `cw.hash32_at`, 64-bit `cw.peek`, and text and table debug cells.
+- A callback with an array parameter is now bound (the search's `evaluate` callback was missing before).
+
 ## 0.117.8-2
 
 Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).

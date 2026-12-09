@@ -22,6 +22,7 @@
 //                                       template, the docs, the pins, and release.json naming the players
 //   lanterntrail-<v>.wasc               the example game, Lantern Trail, packed onto the release player
 //   glowyard-<v>.wasc                   the second example, Glow Yard
+//   tramontane-<v>.wasc                 the board example, Tramontane, against three computer seats
 //   cartwheel-lua-api-docs-<v>.zip      the generated Lua API reference (docs/api)
 //   SHA256SUMS.txt
 import { createHash } from 'node:crypto';
@@ -127,7 +128,7 @@ async function assets(tag) {
   const names = { release: `cartwheel-lua-player-${v}.wasc`, dev: `cartwheel-lua-player-${v}-dev.wasc` };
   for (const k of ['release', 'dev']) copyFileSync(players[k], join(out, names[k]));
   // the examples, packed as anyone packs a game: onto the release player, bytecode
-  for (const game of ['lanterntrail', 'glowyard']) {
+  for (const game of ['lanterntrail', 'glowyard', 'tramontane']) {
     await pack({ game: join(ROOT, 'examples', game), release: true, player: players.release, luac, out: join(out, `${game}-${v}.wasc`), work: join(ROOT, 'build', 'release-pack', game) });
   }
   // the tools: what a game maker needs besides Node (the players are their own files; this archive names them)
@@ -165,7 +166,7 @@ function notes(tag) {
     '',
     `- \`cartwheel-lua-tools-${v}.zip\`: the tools (pack a game, the dev loop, native export), the starter template and the docs. Needs Node 20 or later, nothing else.`,
     `- \`cartwheel-lua-player-${v}.wasc\` and \`cartwheel-lua-player-${v}-dev.wasc\`: the prebuilt player, release and dev. The tools download the one they need.`,
-    `- \`lanterntrail-${v}.wasc\`, \`glowyard-${v}.wasc\`: the two example games, ready to run in any wasmcart host.`,
+    `- \`lanterntrail-${v}.wasc\`, \`glowyard-${v}.wasc\`, \`tramontane-${v}.wasc\`: the example games, ready to run in any wasmcart host.`,
     `- \`cartwheel-lua-api-docs-${v}.zip\`: the Lua API reference.`,
     '',
     `Pin this exact tag (\`v${v}\`): tools that read versions as semver take the \`-${t.iteration}\` for a pre-release.`,
