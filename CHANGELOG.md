@@ -3,6 +3,15 @@
 Each release is built on one cartwheel engine release and carries its version plus an iteration number:
 `0.117.8-1` is the first release on engine 0.117.8.
 
+## 0.117.8-2
+
+Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
+
+- Packing on Windows works: `tools/pack.mjs` hands the engine's asset packer forward-slash paths. Before, every file
+  in a game was reported as not found when packed on Windows.
+- CI packs the starter and Glow Yard on Linux x64 and arm64, macOS and Windows, and holds each cart to the same
+  SHA-256.
+
 ## 0.117.8-1
 
 Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
