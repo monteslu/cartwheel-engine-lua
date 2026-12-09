@@ -357,7 +357,7 @@ static bool reload_all(char *err, size_t n) {
   for (int i = 0; i < SENT_MAX; i++) {
     if (!sent[i].src) continue;
     char chunk[112];
-    snprintf(chunk, sizeof chunk, "@%s", sent[i].name);
+    snprintf(chunk, sizeof chunk, "@%.*s", (int)sizeof chunk - 2, sent[i].name);
     if (luaL_loadbuffer(L, sent[i].src, sent[i].len, chunk) != LUA_OK) {
       snprintf(err, n, "%s", lua_tostring(L, -1));
       lua_pop(L, 1);
