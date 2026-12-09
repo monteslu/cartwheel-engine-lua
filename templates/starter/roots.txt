@@ -1,0 +1,5 @@
+# What the game ships. List main.lua, every other .lua file, and the main scene; the packer follows what the
+# scene refers to (models, textures, other scenes) from there.
+project.cwproj
+main.cwscene
+main.lua

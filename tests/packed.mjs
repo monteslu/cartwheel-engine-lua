@@ -12,7 +12,7 @@
 // The pictures are kept in out/packed/ to be looked at.
 // Control (--control): the same game on a player that has only Lantern Trail's own program table, as a C game
 // carries: it must report missing programs, and the check says how many.
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Romdev } from '../examples/lanterntrail/tests/lib/romdev.mjs';
@@ -85,6 +85,20 @@ if (gpus.length === 2) {
   say(same, `packed: the same game state on GL and WebGPU (glow.hash ${got.gl.f['glow.hash']} and ${got.webgpu.f['glow.hash']})`);
   const d = differing(look(got.gl.end), look(got.webgpu.end), 8);
   say(d <= 0.02, `packed: the WebGPU picture against the GL one: ${(d * 100).toFixed(2)}% of pixels differ by more than 8 levels (bound 2%)`);
+}
+// the starter template (templates/starter), as someone who just copied it would run it: packed onto the dev player
+{
+  const dev = existsSync(join(ROOT, 'build/player/player-dev.wasc')) ? join(ROOT, 'build/player/player-dev.wasc') : undefined;
+  const t = await pack({ game: join(ROOT, 'templates/starter'), player: opt('player', dev), out: join(game, 'build', 'starter-template.wasc'), work: join(game, 'build', 'pack', 'starter-template') });
+  for (const gpu of gpus) {
+    const r = await Romdev.load({ cart: t.out, gpu, label: 'template' });
+    try {
+      await r.stepTo(60);
+      const file = await r.shot(join(outDir, `template-${gpu}-60.png`)), f = await r.fields(), p = look(file);
+      const ok = f['lua.errors'] === 0 && f['cw.three.missing'] === 0 && f['cw.three.undrawn'] === 0 && f['lua.programs_failed'] === 0 && p.colours >= 200 && p.lit >= 0.5;
+      say(ok, `template ${gpu}: the starter template runs as copied (${f['lua.errors']} Lua errors, ${f['cw.three.missing']} states without a program, ${f['lua.programs_built']} built at run time; a picture of ${p.colours} colours): ${file}`);
+    } finally { await r.close(); }
+  }
 }
 const controlPlayer = opt('control', null);
 if (controlPlayer) {

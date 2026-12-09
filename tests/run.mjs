@@ -1,12 +1,19 @@
 // Every check of the repository, each with its control. One line per result; exit 1 when any failed.
 //
 //   node tests/run.mjs static              no GPU: the generated files are current, the coverage check and its
-//                                          controls, the binding test covers every header family
+//                                          controls, the binding test covers every header family, tools/pack.mjs
+//                                          packs as the engine's build does (needs a built player: ./build.sh), the
+//                                          release rules (scripts/release.mjs)
 //   node tests/run.mjs gpu [--gpu gl|webgpu|both] [--tree build|build-rel]
 //                                          through romdev: Lantern Trail in Lua plays the C game (game.hash),
 //                                          the generated bindings answer as C does
 //   node tests/run.mjs bench [--gpu gl]    through romdev, release carts: the boundary-cost gate, and its control
 //                                          (a player that reads struct fields the slow way must fail it)
+//   node tests/run.mjs packed [--gpu gl|webgpu|both]
+//                                          through romdev: Glow Yard, a game never compiled, packed onto the release
+//                                          player draws everything; its control, the same game on a player with one
+//                                          game's program table (BUILD=build-pergame CMAKE_ARGS=-DCWL_FULL_PLAYER=OFF
+//                                          ONLY=lua ./build.sh), must report missing programs
 //   node tests/run.mjs                     static, then gpu
 // Lantern Trail's own checks (a newcomer can finish it, grounding, flashes, text, gates) are
 // examples/lanterntrail/tests/run.mjs.
@@ -64,6 +71,18 @@ function staticChecks() {
   } finally { rmSync(dir, { recursive: true, force: true }); }
   check(['tests/bindings.mjs', '--static']);
   control('the binding test with one family left out', ['tests/bindings.mjs', '--static', '--without', 'hex'], /none for: hex/);
+  // the pack tool against the engine's own packing, and what it must refuse
+  check(['tests/pack.mjs']);
+  control('the pack test with one packed file changed', ['tests/pack.mjs', '--control', 'same'], /FAIL pack: the tool's cart[^\n]*/);
+  control('the pack test reading a dev pack as a release', ['tests/pack.mjs', '--control', 'bytecode'], /FAIL pack --release[^\n]*/);
+  control('packing a game whose roots list no main.lua', ['tests/pack.mjs', '--control', 'missing-root'], /lists no main\.lua/);
+  control('a release pack of a .lua file that does not compile', ['tests/pack.mjs', '--control', 'syntax'], /main\.lua:\d+: syntax error[^\n]*/);
+  control('packing onto a file that is no cart', ['tests/pack.mjs', '--control', 'not-a-cart'], /is not a ZIP archive/);
+  // the release rules: a tag's engine part is the pinned SDK's, and the changelog has its section
+  check(['scripts/release.mjs', 'check', '--self-test']);
+}
+function packedChecks() {
+  check(['tests/packed.mjs', ...opt('gpu'), '--control', join(ROOT, 'examples/lanterntrail/build-pergame/cart-wgpu/carts/lanterntrail.wasc')]);
 }
 function gpuChecks() {
   check(['tests/identity.mjs', ...opt('gpu'), ...opt('tree')]);
@@ -78,7 +97,8 @@ for (const w of run) {
   if (w === 'static') staticChecks();
   else if (w === 'gpu') gpuChecks();
   else if (w === 'bench') benchChecks();
-  else { console.error(`unknown check ${w} (static, gpu, bench)`); process.exit(2); }
+  else if (w === 'packed') packedChecks();
+  else { console.error(`unknown check ${w} (static, gpu, bench, packed)`); process.exit(2); }
 }
 console.log(failed ? `${failed} check(s) FAILED` : 'all checks passed');
 process.exit(failed ? 1 : 0);

@@ -4,3 +4,4 @@ out/
 /deps
 node_modules/
 .cwcache/
+dist/

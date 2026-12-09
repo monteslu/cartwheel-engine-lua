@@ -3,13 +3,13 @@
 Run the game, edit its `.lua` files, and the running game takes each save where it stands: no build, no restart.
 
 ```sh
-./build.sh                                             # once: the dev carts
-node tools/dev.mjs examples/lanterntrail               # the game on romdev, its files watched
-node tools/dev.mjs examples/lanterntrail --host native --player <wasmcart-run>     # or in a window
+node tools/dev.mjs mygame                              # the game on romdev, its files watched
+node tools/dev.mjs mygame --host native --player <wasmcart-run>     # or in a window
 ```
 
-`dev.mjs` starts the game's player cart on a host, watches the `.lua` files the cart packs, and sends every
-save into the running cart. It prints one line per save: `reloaded main.lua in 240 ms`, or the error. With
+`dev.mjs` packs the game onto the dev player (`tools/pack.mjs`: no compiler; a game this repository's own build
+made a cart for, such as `examples/lanterntrail` after `./build.sh`, runs that cart), starts it on a host, watches
+the `.lua` files the cart packs, and sends every save into the running cart. It prints one line per save: `reloaded main.lua in 240 ms`, or the error. With
 `--json` the lines are events for a script; `--shots <dir>` saves the first frame after each reload.
 
 | Host | What runs | Measured, save to the new frame on screen |
@@ -20,9 +20,9 @@ save into the running cart. It prints one line per save: `reloaded main.lua in 2
 An agent or a script drives the same session: `dev.mjs` reads `step <n>`, `shot <file>`, `cmd <debug request>`,
 `push` and `quit` on stdin, and on romdev it prints the session name to send requests under.
 
-The native host needs a `wasmcart-run` that can take requests while it runs (`--debug-file`). Until
-wasmcart-native ships that, `scripts/native-player.sh <wasmcart-native checkout>` builds one with
-`patches/wasmcart-native` applied.
+The native host needs a `wasmcart-run` that can take requests while it runs (`--debug-file`). wasmcart-native's
+source has the option; its release 0.16.0 does not yet. Until a release has it,
+`scripts/native-player.sh <wasmcart-native checkout>` builds a player with `patches/wasmcart-native` applied.
 
 ## What a reload does
 

@@ -1,0 +1,21 @@
+# Your game's settings. `app` names the cart; `name` is what people read.
+name = My Game
+app = mygame
+main_scene = main.cwscene
+version = 0.1.0
+app_id = org.example.mygame
+description = "What the game is, in a sentence or two."
+# author = "Your Name"
+# The input map: actions the game asks for by name. Movement binds the stick and the d-pad (some pads have no
+# stick); keys are there for a keyboard, but a pad alone must be enough to play.
+input.move_left = key:a, key:left, pad:left, axis:lx-
+input.move_right = key:d, key:right, pad:right, axis:lx+
+input.move_forward = key:w, key:up, pad:up, axis:ly-
+input.move_back = key:s, key:down, pad:down, axis:ly+
+input.ui_accept = key:return, key:space, pad:south
+render.width = 960
+render.height = 540
+render.msaa = 4
+render.vsync = true
+# the cart's pictures for launchers: a directory with icon.png, cover.png, screenshot1.png, ...
+# art = art

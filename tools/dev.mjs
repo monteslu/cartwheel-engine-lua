@@ -5,6 +5,10 @@
 //
 //   node tools/dev.mjs <game dir> [--host romdev|native] [--gpu gl|webgpu] [--app <name>] [--cart <file.wasc>]
 //
+// The cart it runs: --cart, else one the repository's build made for the game (build/cart-wgpu/carts/<app>.wasc),
+// else the game is packed here onto the dev player (tools/pack.mjs: no compiler; --roots <file> names another list
+// than roots.txt) into build/<app>.wasc.
+//
 //   --host romdev   (default) the romdev server at ROMDEV_URL (http://127.0.0.1:7331). The cart advances when
 //                   stepped: --play steps it in real time; without it the game stands still between reloads
 //                   (one frame per reload), which is what a check wants. --frames N runs N frames first.
@@ -25,8 +29,9 @@
 import { existsSync, readdirSync, readFileSync, statSync, watch, mkdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import { project } from '../examples/lanterntrail/tests/lib/romdev.mjs';
 import { NativeHost, RomdevHost } from './lib/hosts.mjs';
+import { readProject } from './lib/project.mjs';
+import { pack } from './pack.mjs';
 
 const argv = process.argv.slice(2);
 const flags = new Set(['play', 'headless', 'json', 'once', 'verbose']);
@@ -39,8 +44,15 @@ if (!dir || !existsSync(join(dir, 'project.cwproj'))) {
 }
 const ROOT = resolve(dir);
 const hostName = opt('host', 'romdev'), gpu = opt('gpu', hostName === 'native' ? 'webgpu' : 'gl');
-const app = opt('app', project(ROOT).app);
-const cart = resolve(opt('cart', join(ROOT, 'build/cart-wgpu/carts', `${app}.wasc`)));
+const app = opt('app', readProject(ROOT).app);
+if (!app) { console.error('project.cwproj names no app (app = <name>): pass --app <name>'); process.exit(2); }
+let cart = opt('cart', null) ? resolve(opt('cart')) : join(ROOT, 'build/cart-wgpu/carts', `${app}.wasc`);
+if (!opt('cart', null) && !existsSync(cart)) {
+  // not a game this repository's build made a cart for: pack it onto the dev player now
+  try {
+    cart = (await pack({ game: ROOT, name: app, roots: opt('roots', undefined), say: (l) => console.error(l) })).out;
+  } catch (e) { console.error(`dev: ${e.message}`); process.exit(2); }
+}
 const shots = opt('shots', null) && resolve(opt('shots'));
 const json = has('json');
 const t0 = performance.now();

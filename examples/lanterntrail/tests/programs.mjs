@@ -13,9 +13,14 @@
 //     what a player's first frames draw.
 // Each run is a few romdev requests: load, the preset, ONE ranged step (or input sequence) for the whole run, one read.
 //
+// On the Lua player a state no table has is not skipped: the player builds its program the first time it is drawn
+// (player/programs.c), at the price of a moment's pause. This game ships in the player's tables, so the check fails on
+// a state built at run time just as on a missing one (the debug field lua.programs_built_states names them), and
+// ./programs.sh adds either kind to the table.
+//
 // The CONTROL must fail: the autopilot run at High with one sphere put in front of its camera (the debug channel's
 // spawn and set) in a material no game's table has (clearcoat, sheen, iridescence and anisotropy at once). A control
-// that passes means the check cannot see a missing state.
+// that passes means the check cannot see a state the tables lack.
 //
 //   node tests/programs.mjs [--gpu gl|webgpu] [--no-control] [--collect <file>]
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -49,6 +54,12 @@ function missing(f) {
   return text.split('\n').map((l) => l.trim()).filter(Boolean);
 }
 
+/** the states the Lua player built at run time because no table had them (none on a C cart: it has no such field) */
+function builtStates(f) {
+  const v = f['lua.programs_built_states'];
+  return typeof v === 'string' ? v.split('\n').map((l) => l.trim()).filter(Boolean) : [];
+}
+
 /** the first Camera3D in the tree (the `tree` request's JSON, its root first) as a path under the root ("/Level/Camera") */
 function findCamera(node, path = null) {
   if (!node || typeof node !== 'object') return null;
@@ -61,7 +72,7 @@ function findCamera(node, path = null) {
   return null;
 }
 
-/** one run: [label, the states it lacked, requests] */
+/** one run: [label, the states it lacked, requests, the states built at run time] */
 async function run(gpu, { label, cartPath, seed = 1, preset = null, set = [], switchTo = null, menus = false, control = false }) {
   const r = await Romdev.load({ cart: cartPath, gpu, seed, label: 'programs' });
   try {
@@ -93,7 +104,8 @@ async function run(gpu, { label, cartPath, seed = 1, preset = null, set = [], sw
       await r.command(`quality ${switchTo}`);
       await r.stepTo(FRAMES);
     } else await r.stepTo(FRAMES);
-    return [label, await missingStates(r), r.calls];
+    const lackedNow = await missingStates(r);
+    return [label, lackedNow, r.calls, builtStates(await r.fields())];
   } finally {
     await r.close();
   }
@@ -115,12 +127,17 @@ for (const gpu of GPUS) {
   ];
   const lacked = new Set();
   for (const spec of runs) {
-    const [label, states, calls] = await run(gpu, spec);
+    const [label, states, calls, built] = await run(gpu, spec);
     requests += calls;
     if (states.length) {
       console.log(`FAIL programs (${gpu}) ${label}: ${states.length} draw state(s) have no program, so they are NOT DRAWN:\n    ${states.join('\n    ')}`);
       states.forEach((s) => lacked.add(s));
-    } else console.log(`ok   programs (${gpu}) ${label}: every state drawn`);
+    }
+    if (built.length) {
+      console.log(`FAIL programs (${gpu}) ${label}: ${built.length} draw state(s) are in no table, so the player built them at run time (a pause the first time each is drawn):\n    ${built.join('\n    ')}`);
+      built.forEach((s) => lacked.add(s));
+    }
+    if (!states.length && !built.length) console.log(`ok   programs (${gpu}) ${label}: every state drawn, each from a table`);
   }
   if (COLLECT) appendFileSync(COLLECT, [...lacked].map((x) => x + '\n').join(''));
   if (lacked.size) {
@@ -128,10 +145,10 @@ for (const gpu of GPUS) {
     failed++;
   }
   if (!argv.includes('--no-control')) {
-    const [, states, calls] = await run(gpu, { label: 'control', cartPath: autoCart, preset: 'high', control: true });
+    const [, states, calls, built] = await run(gpu, { label: 'control', cartPath: autoCart, preset: 'high', control: true });
     requests += calls;
-    if (states.length) console.log(`ok   programs control (${gpu}): a sphere in a material no table has is reported missing, as it must (${states.length} state(s))`);
-    else { console.log(`FAIL programs control (${gpu}): a sphere in a material no table has drew no missing state: the check cannot see one`); failed++; }
+    if (states.length || built.length) console.log(`ok   programs control (${gpu}): a sphere in a material no table has is reported, as it must (${states.length} state(s) missing, ${built.length} built at run time)`);
+    else { console.log(`FAIL programs control (${gpu}): a sphere in a material no table has drew no state the tables lack: the check cannot see one`); failed++; }
   }
 }
 console.log(`programs: ${requests} romdev requests`);

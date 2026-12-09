@@ -1,0 +1,31 @@
+# Changelog
+
+Each release is built on one cartwheel engine release and carries its version plus an iteration number:
+`0.117.8-1` is the first release on engine 0.117.8.
+
+## 0.117.8-1
+
+Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
+
+The first release: write a cartwheel game in Lua, with no compiler anywhere.
+
+- A prebuilt player. One cart holds the engine, Lua with its runtime JIT, and the whole engine API as the
+  table `cw` (2,912 of the engine's and three.c's 2,974 public functions). A game is `.lua` files, a scene and
+  its assets.
+- Pack a game with Node alone: `node tools/pack.mjs <game dir>` puts the game's files onto the player and writes
+  a `.wasc`. It runs the same on Linux, macOS and Windows. `--release` packs the Lua as bytecode onto the
+  optimized player.
+- Every material draws without a build step. The player carries the programs of every sample, template and game
+  the engine release ships (1,152 draw states), and makes the program for any other material or light
+  combination the first time it is drawn (a fraction of a second each, once a run).
+- The dev loop: `node tools/dev.mjs <game dir>` runs the game and takes every save of its `.lua` files while it
+  runs, keeping the game where it was. A Lua error shows on screen with its file and line, and the game goes on
+  with the code it had.
+- Native programs: `node tools/export-native.mjs <game>` makes a folder with the game and wasmcart-native's
+  player for Linux, macOS or Windows, from any of them. With wasmcart-native 0.16.0 the game needs a GPU with
+  Vulkan, Metal or Direct3D 12 (its OpenGL path draws this engine release wrong).
+- A starter template (`templates/starter`) and two example games: Lantern Trail, the engine's starter game in
+  Lua, and Glow Yard, a small game of one Lua file and one scene file.
+- The same run every time, on every host: Lua's memory has its own arena, hashes and random numbers are seeded,
+  and `math.fround` gives 32-bit float arithmetic that compiled code does inline.
+- The Lua API reference, generated from the engine's own header comments (`docs/api`).

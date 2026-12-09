@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { Romdev } from '../../examples/lanterntrail/tests/lib/romdev.mjs';
+import { Romdev } from './romdev.mjs';
 
 const INBOX = 256 * 1024;
 

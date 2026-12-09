@@ -1,0 +1,82 @@
+# Every push to main and every pull request: build the player, run every check that needs no GPU, and pack a game
+# on Linux, macOS and Windows with Node alone. Only the latest commit of a branch builds.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools the build needs
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: The pinned dependencies (the engine SDK and its toolchain, Lua, three.c)
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ hashFiles('scripts/deps.lock', 'patches/**') }}
+      - name: Build the dev player and the carts
+        run: ONLY=lua ./build.sh
+      - name: Static checks (generated bindings and docs current, coverage, the pack tool, the release rules, each with its controls)
+        run: node tests/run.mjs static
+      - name: The arena under a random load, with sanitizers, and its control
+        run: scripts/test-arena.sh
+      - name: Pack the games a maker starts from, as a release packs them
+        run: |
+          mkdir -p ci-out
+          cp build/player/player-dev.wasc build/tools/luac.wasm ci-out/
+          node tools/pack.mjs templates/starter --release --player ci-out/player-dev.wasc -o ci-out/starter.wasc
+          node tools/pack.mjs examples/glowyard --release --player ci-out/player-dev.wasc -o ci-out/glowyard.wasc
+          node tools/pack.mjs examples/lanterntrail -o ci-out/lanterntrail-dev.wasc
+          (cd ci-out && sha256sum starter.wasc glowyard.wasc > packs.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player-and-packs
+          path: ci-out
+          retention-days: 7
+
+  pack:
+    name: Pack on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-14, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: player-and-packs
+          path: ci-out
+      # No compiler, no cmake, no SDK checkout: Node, the player cart and the engine's asset packer for this machine,
+      # which the tool downloads from the engine release. The carts must be the Linux build's, byte for byte.
+      - name: Pack with Node alone
+        shell: bash
+        run: |
+          node tools/pack.mjs templates/starter --release --player ci-out/player-dev.wasc --luac ci-out/luac.wasm -o here/starter.wasc
+          node tools/pack.mjs examples/glowyard --release --player ci-out/player-dev.wasc --luac ci-out/luac.wasm -o here/glowyard.wasc
+          node scripts/check-sums.mjs ci-out/packs.sha256 here
+      - name: A native export is assembled for every target
+        shell: bash
+        run: node tools/export-native.mjs here/glowyard.wasc --target all -o here/export

@@ -3,7 +3,8 @@
 //
 //   readZip(file | Buffer) -> { entries: [{ name, method, crc, csize, size, raw(), data() }], get(name) }
 //   writeZip(file, entries)       entries: { name, data } | { name, raw, method, crc, size } (a raw entry is copied
-//                                 as it is, without inflating and deflating again), optionally store: true
+//                                 as it is, without inflating and deflating again), optionally store: true and
+//                                 mode (0o755 for a program: unzip on Linux and macOS restores it)
 //   untar(buffer of a .tar.gz, dir, { strip, filter })   -> the paths written
 //   unzip(buffer of a .zip, dir, { strip, filter })      -> the paths written
 import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
@@ -91,7 +92,7 @@ export function writeZip(file, entries) {
       rec.writeUInt32LE(body.length, 20);
       rec.writeUInt32LE(size, 24);
       rec.writeUInt16LE(name.length, 28);
-      rec.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+      rec.writeUInt32LE(((0o100000 | (e.mode || 0o644)) << 16) >>> 0, 38);
       rec.writeUInt32LE(pos, 42);
       central.push(rec, name);
       put(local); put(name); put(body);

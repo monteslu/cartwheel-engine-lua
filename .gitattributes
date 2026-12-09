@@ -1,0 +1,7 @@
+# Text is LF on every machine: a game's files are packed byte for byte, and the same game must give the same cart
+# on Linux, macOS and Windows.
+* text=auto eol=lf
+*.wasc binary
+*.wasm binary
+*.png binary
+*.glb binary

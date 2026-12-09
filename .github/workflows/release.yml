@@ -1,0 +1,49 @@
+# A pushed tag v<engine>-<n> (v0.117.8-1): build both players and attach the release's files. The tag is refused
+# unless its engine part is the engine SDK scripts/deps.lock pins and CHANGELOG.md has its section
+# (scripts/release.mjs). Only the latest tag builds.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish ${{ github.ref_name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The tag against the pinned engine and the changelog
+        run: node scripts/release.mjs check --tag "$GITHUB_REF_NAME"
+      - name: Tools the build needs
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: The pinned dependencies (the engine SDK and its toolchain, Lua, three.c)
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ hashFiles('scripts/deps.lock', 'patches/**') }}
+      - name: Build the dev player
+        run: ONLY=lua ./build.sh
+      - name: Build the release player
+        run: RELEASE=1 BUILD=build-rel ONLY=lua ./build.sh
+      - name: Static checks, each with its controls
+        run: node tests/run.mjs static
+      - name: The release's files
+        run: node scripts/release.mjs assets --tag "$GITHUB_REF_NAME" --out dist
+      - name: The release notes
+        run: node scripts/release.mjs notes --tag "$GITHUB_REF_NAME" > notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "cartwheel-engine-lua ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
