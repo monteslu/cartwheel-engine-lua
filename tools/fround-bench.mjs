@@ -9,7 +9,7 @@ const argv = process.argv.slice(2);
 const gpu = argv.includes('--gpu') ? argv[argv.indexOf('--gpu') + 1] : 'gl';
 const carts = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--gpu');
 const chunk = (round) => `
-local f, t = math.fround, cw.time
+local f, t = math.fround, cw.clock
 local function run(n) local x = 0.5 for i = 1, n do x = ${round ? 'f(x * 0.999 + 0.25)' : 'x * 0.999 + 0.25'} end return x end
 run(200000) run(200000) run(200000)
 local best, x = 1e9, 0
