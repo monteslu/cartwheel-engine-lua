@@ -35,6 +35,7 @@ cw_navgrid_find_paths: an array the function fills, with no count returned (pts)
 cw_node_methods: an array of pointers the function writes (out)
 cw_noise_fill_2d: a buffer the function writes, of a size the signature does not give (out)
 cw_noise_fill_3d_slice: a buffer the function writes, of a size the signature does not give (out)
+cw_parallel_each: its callback runs on worker threads; Lua runs on the main thread only
 cw_parallel_for: its callback runs on worker threads; Lua runs on the main thread only
 cw_plugin_types: an array of pointers the function writes (out)
 cw_r2d_lut_pixels: a buffer the function writes, of a size the signature does not give (out)
@@ -60,6 +61,7 @@ cw_world3d_debug_draw: a struct the function fills that the generator cannot tur
 cw_world3d_raw: returns a type from outside the engine's headers (b3WorldId)
 t3_quat_slerp_flat: a buffer the function writes, of a size the signature does not give (dst)
 t3_register_program_table: a type from outside the engine's headers (t3_gen_table)
+t3_renderer_cull_ahead: a callback with no user pointer to carry the Lua function (pfor)
 t3_renderer_set_cover: a callback with no user pointer to carry the Lua function (hook)
 t3_renderer_wgpu_read: a buffer the function writes, of a size the signature does not give (rgba)
 t3_set_allocator: a callback with no user pointer to carry the Lua function (malloc_fn)

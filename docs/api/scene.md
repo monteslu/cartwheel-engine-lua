@@ -1382,7 +1382,25 @@ object = cw.node3d_object(n)
 C: `t3_object *cw_node3d_object(cw_node n)`
 
 ```text
-owned by the node; NULL when n is not a Node3D
+Owned by the node; NULL when n is not a Node3D. Its position, quaternion, scale, visible and layers are the node's:
+before a frame renders, a node whose values (or interpolated values) changed since it last wrote them writes them
+into the object again, and an unchanged node leaves the object as it is. Change the node, not those fields of its
+object; code that changes them for a pass puts them back after it, or calls cw_node3d_object_touched.
+```
+
+### cw.node3d_object_touched
+
+```lua
+cw.node3d_object_touched(n)
+```
+
+- `n`: node (cw_node)
+
+C: `void cw_node3d_object_touched(cw_node n)`
+
+```text
+Something other than the node wrote n's object's position, quaternion, scale, visible or layers: the node writes
+its object again before the next frame renders, whether or not its own values changed.
 ```
 
 ### cw.node3d_set_object
@@ -1848,6 +1866,12 @@ A table with these fields wherever a call takes the struct; `cw.new`, `cw.get`, 
 - `interpolate`: boolean: render between the last two fixed ticks (physics bodies set it)
 - `prev_position`: {x, y, z} (t3_vec3)
 - `prev_quaternion`: {x, y, z, w} (t3_quat)
+- `written_position`: {x, y, z} (t3_vec3): engine-owned: what the node last wrote into its object (the render's pre-pass writes a node again only when what it would write differs, or something else may have written the object since: see cw_node3d_object)
+- `written_scale`: {x, y, z} (t3_vec3): engine-owned: what the node last wrote into its object (the render's pre-pass writes a node again only when what it would write differs, or something else may have written the object since: see cw_node3d_object)
+- `written_quaternion`: {x, y, z, w} (t3_quat)
+- `written_layers`: integer
+- `written_epoch`: integer
+- `written_visible`: boolean
 - `world`: {number x16} (t3_mat4): last computed world matrix
 
 ### cw_prop

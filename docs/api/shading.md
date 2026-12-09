@@ -166,7 +166,7 @@ ok = cw.shading_part_engine_owned(name)
 C: `bool cw_shading_part_engine_owned(const char *name)`
 
 ```text
-The part names the engine owns (its modules' src/<module>/extensions/<part>.mjs): cluster, clusteries, csm, plain,
+The part names the engine owns (its modules' src/<module>/extensions/<part>.mjs): cluster, clusteries, clusterns, csm, plain,
 hfog, gi, gibuf, giproj, foliage, folalpha, rim, skinshade, meshdecal, velbuf, terrain, terrainlow, terrainmin,
 terrainfx, terrainfxlow, terrainfxmin, terrainfxuv, terrainfxlowuv, terrainfxminuv, terrainfar, water, waterlow,
 waterline. A game's cw_shading_part, cw_shading_part_everywhere, cw_shading_part_traits or cw_shading_part_batching

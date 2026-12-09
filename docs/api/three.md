@@ -1107,6 +1107,45 @@ three.js's default); sampled per layer by r187's texture(...).depth(layer).
 Nearest filtered, no mipmaps, no flipY, as three.js makes it.
 ```
 
+### cw.t3_compressed_array_texture_new
+
+```lua
+texture = cw.t3_compressed_array_texture_new(w, h, depth, format, levels, data)
+```
+
+- `w`: integer
+- `h`: integer
+- `depth`: integer
+- `format`: integer (t3_texture_format)
+- `levels`: integer
+- `data`: string: bytes (its length is passed for you)
+- returns `texture`: pointer (t3_texture): nil when the function gives NULL
+
+C: `t3_texture *t3_compressed_array_texture_new(int w, int h, int depth, t3_texture_format format, int levels, const void *data, size_t bytes)`
+
+```text
+CompressedArrayTexture(mipmaps, w, h, depth, format): depth layers of w*h texels in a block-compressed format (BC3,
+BC7, BC4 or BC5; w and h multiples of 4), with levels mip levels given (data: level 0's layers one after another,
+then level 1's, each level half the size, at least one block; bytes in all). Sampled per layer as a DataArrayTexture
+is (texture(...).depth(layer)); linear filtered with its mip levels (LinearMipmapLinear when levels > 1), never
+flipped, no mipmaps generated. A device must have the format: t3_renderer_texture_format_supported.
+```
+
+### cw.t3_texture_block_bytes
+
+```lua
+n = cw.t3_texture_block_bytes(format)
+```
+
+- `format`: integer (t3_texture_format)
+- returns `n`: integer
+
+C: `size_t t3_texture_block_bytes(t3_texture_format format)`
+
+```text
+the bytes of one 4 x 4 block of a block-compressed format (8 or 16), 0 for any other format
+```
+
 ### cw.t3_data3d_texture_new
 
 ```lua
@@ -5334,6 +5373,63 @@ C: `void t3_renderer_occlusion_stats(const t3_renderer *r, unsigned *tested, uns
 objects the last render left out by occlusion (t3_renderer_set_occlusion), and the ones it tested
 ```
 
+### t3_renderer_cull_ahead (not bound)
+
+Not in the `cw` table: a callback with no user pointer to carry the Lua function (pfor).
+
+C: `bool t3_renderer_cull_ahead(t3_renderer *r, t3_scene *scene, t3_camera *cam, t3_cull_wait_fn wait, t3_cull_for_fn pfor, void *user)`
+
+### cw.t3_renderer_cull_ahead_run
+
+```lua
+cw.t3_renderer_cull_ahead_run(r)
+```
+
+- `r`: pointer (t3_renderer)
+
+C: `void t3_renderer_cull_ahead_run(t3_renderer *r)`
+
+### cw.t3_renderer_cull_ahead_finish
+
+```lua
+cw.t3_renderer_cull_ahead_finish(r)
+```
+
+- `r`: pointer (t3_renderer)
+
+C: `void t3_renderer_cull_ahead_finish(t3_renderer *r)`
+
+```text
+waits (wait) for a run still out, if any: before the embedder changes what it reads behind the renderer's back (the
+occlusion depth's values in place)
+```
+
+### cw.t3_renderer_cull_ahead_stats
+
+```lua
+out_1, out_2, out_3, out_4, out_5, out_6, out_7, out_8 = cw.t3_renderer_cull_ahead_stats(r)
+```
+
+- `r`: pointer (t3_renderer)
+- returns `out_1`: integer
+- returns `out_2`: integer
+- returns `out_3`: integer
+- returns `out_4`: integer
+- returns `out_5`: integer
+- returns `out_6`: integer
+- returns `out_7`: integer
+- returns `out_8`: integer
+
+C: `void t3_renderer_cull_ahead_stats(const t3_renderer *r, unsigned out[8])`
+
+```text
+the last run's counts: [0] spheres answered, [1] answers a render read, [2] instance blocks answered, [3] block
+answers read, [4] runs dropped (since the start), [5] 1 when it ran to its end (a render that comes first stops it:
+the rest is tested by the render), [6] its microseconds, [7] runs stopped early (since the start; a run that did not
+stop within 50 us of the render's asking, its thread off the CPU, is left to end on its own and none of its answers
+read: counted here too)
+```
+
 ### cw.t3_renderer_set_external_target
 
 ```lua
@@ -5375,6 +5471,23 @@ writes (opaque draws only, unless blended), GL_NONE for the rest, and the render
 alone. 0 (the default) leaves the draw buffers alone. WebGPU: ignored (t3_external_target's mrt fields).
 ```
 
+### cw.t3_renderer_texture_format_supported
+
+```lua
+ok = cw.t3_renderer_texture_format_supported(r, format)
+```
+
+- `r`: pointer (t3_renderer)
+- `format`: integer (t3_texture_format)
+- returns `ok`: boolean
+
+C: `bool t3_renderer_texture_format_supported(const t3_renderer *r, t3_texture_format format)`
+
+```text
+whether the renderer's device samples a texture format (the block-compressed ones: WebGPU texture-compression-bc,
+GLES the format's extension; true for every other format)
+```
+
 ### cw.t3_renderer_mrt_supported
 
 ```lua
@@ -5385,14 +5498,6 @@ ok = cw.t3_renderer_mrt_supported(r)
 - returns `ok`: boolean
 
 C: `bool t3_renderer_mrt_supported(const t3_renderer *r)`
-
-```text
-MRT attachments can be drawn here: GLES 3, or a core WebGPU device. A WebGPU device in compatibility mode cannot
-(its colour targets must share one write mask, and draws without the MRT outputs mask them): there the MRT fields
-of t3_external_target are ignored and the colour alone is drawn. The MRT outputs reach an embedder's attachments
-only when the renders draw straight into its target (a linear output colour space and no tone mapping), not
-through the renderer's own output pass.
-```
 
 ### cw.t3_renderer_set_external_encoder
 
@@ -5813,6 +5918,10 @@ The last shader compile / link error, or NULL.
 - `cw.T3_RED_INTEGER_FORMAT`
 - `cw.T3_RG_INTEGER_FORMAT`
 - `cw.T3_RGBA_INTEGER_FORMAT`
+- `cw.T3_RGBA_S3TC_DXT5_FORMAT`: block-compressed (a CompressedArrayTexture: t3_compressed_array_texture_new), three.js's constants: BC3, BC7, * BC4 and BC5, each block 4 x 4 texels
+- `cw.T3_RGBA_BPTC_FORMAT`
+- `cw.T3_RED_RGTC1_FORMAT`
+- `cw.T3_RED_GREEN_RGTC2_FORMAT`
 
 **t3_attr_type**
 
@@ -6034,9 +6143,10 @@ The last shader compile / link error, or NULL.
 **numbers**
 
 - `cw.T3_REVISION`: "187"
-- `cw.T3_VERSION`: "0.187.59"
+- `cw.T3_VERSION`: "0.187.66"
 - `cw.T3_DEG2RAD`: 0.017453292519943295f
 - `cw.T3_TEXTURE_UPDATE_RANGES`: 16
+- `cw.T3_COMPRESSED_ARRAY_TEXTURE`: 1
 - `cw.T3_HAS_INSTANCED_BUFFER_ATTRIBUTE`: 1
 - `cw.T3_ALPHA_TO_COVERAGE_WGPU`: 1
 - `cw.T3_ARRAY_CAMERA_API`: 1
@@ -6053,6 +6163,7 @@ The last shader compile / link error, or NULL.
 - `cw.T3_PREPASS_LAYERS`: 1
 - `cw.T3_PREPASS_LAYERS_GL`: 1
 - `cw.T3_PREPASS_LOADED`: 1
+- `cw.T3_PREPASS_EQUAL`: 1
 - `cw.T3_TRIANGLE_CULL`: 1
 - `cw.T3_EXTENSION_RENDER`: 1
 - `cw.T3_EXTENSION_CAMERA`: 1
@@ -6066,6 +6177,7 @@ The last shader compile / link error, or NULL.
 - `cw.T3_EXTERNAL_TARGET_DISCARD_MULTISAMPLED`: 1
 - `cw.T3_WGPU_DEPTH_PREPASS`: 1
 - `cw.T3_OCCLUSION`: 1
+- `cw.T3_CULL_AHEAD`: 1
 - `cw.T3_ENCODER_HOOK`: 1
 - `cw.T3_MISSING_HOOK`: 1
 - `cw.T3_COVER`: 1
@@ -6644,6 +6756,7 @@ A table with these fields wherever a call takes the struct; `cw.new`, `cw.get`, 
 - `triangle_cull_tested`: integer: WebGPU: the triangles the last render's culling pass tested
 - `background_tested`: integer: 1: the last render drew its background over a depth prepass's depth, depth tested: only where the prepass drew nothing (t3_renderer_set_prepass_loaded; the same picture, the pixels the scene covers left unshaded)
 - `prepass_alpha`: integer: GLES: draws of the last render's depth prepass made with a colour program reduced to its alpha (a mesh with no depth program for it: alpha tested, alpha to coverage, skinned; the lighting left out of what the prepass runs)
+- `prepass_equal`: integer: of those, the draws whose program discards, tested depth EQUAL (a mesh the prepass drew with the same program: alpha tested, alpha to coverage; the same picture, its cut-out parts no longer shaded)
 
 ### t3_render_target
 
@@ -6711,6 +6824,10 @@ A table with these fields wherever a call takes the struct; `cw.new`, `cw.get`, 
 - `frame`: integer: renderer frame of the last update
 - `version`: integer
 - `_gl`: pointer
+- `_kept_epoch`: integer: internal: the world epoch (t3__world_epoch) and inverses the renderer's last update read, so a render that finds no world matrix changed since (another render of the same frame: the prepass, the colour pass, the transparent pass) keeps bone_matrices as they are; a bone's world matrix written directly, not through an update or t3_object_set_matrix_world, and inverses changed in place are seen at the next world change
+- `_kept_inv`: pointer
+- `_kept_n`: integer
+- `_kept`: boolean
 
 ### t3_skinned_mesh
 
@@ -6766,6 +6883,7 @@ A table with these fields wherever a call takes the struct; `cw.new`, `cw.get`, 
 - `is_3d`: boolean: Data3DTexture (isData3DTexture): a volume of width x height x depth texels, sampled with r187's texture3D(tex, uvw); wrap_r is its wrapR, the third coordinate's (T3_CLAMP_TO_EDGE)
 - `wrap_r`: integer
 - `on_update`: not available from Lua (a function pointer): texture.onUpdate: called with the texture right after a renderer (GL or WebGPU) uploaded its pixels, mip chain included; NULL for none. It may drop pixels the GPU now holds (free them and set pixels NULL, as three.js apps close an ImageBitmap there): the uploaded texture is drawn as it is until new pixels and a version bump come, and wrap, filter and anisotropy changes still apply. So does a colour space change of an RGBA8 2D texture (sRGB or none), done on the GPU: the texels go to the other format as they are and the mip chain is made again (with pixels kept, a colour space change waits for a version bump, as in three.js). A texture whose pixels are kept, a DataTexture an app writes into, must not drop them. t3_renderer_init_texture uploads at once.
+- `compressed_levels`: integer: a CompressedArrayTexture (format one of the block-compressed ones): its mip levels in pixels (texture.mipmaps.length, each level's layers one after another, each layer its 4 x 4 blocks row by row, the next level after it); 0 for any other texture
 - `update_range_n`: integer: texture.updateRanges (t3_texture_add_update_range): up to T3_TEXTURE_UPDATE_RANGES ranges, in components
 - `update_ranges`: {table x16}
 

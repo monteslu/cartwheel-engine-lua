@@ -50,8 +50,8 @@ the mark with `xattr -dr com.apple.quarantine cartwheel-lua-<v>-macos-*` (a down
 
 ## With Node instead
 
-The whole engine API is there as the table `cw` (2,912 of the engine's and three.c's 2,974 public functions at
-engine 0.117.8). The same tools run under Node 20 or later on any system:
+The whole engine API is there as the table `cw` (2,919 of the engine's and three.c's 2,983 public functions at
+engine 0.121.0). The same tools run under Node 20 or later on any system:
 
 1. Install [Node.js](https://nodejs.org) 20 or later.
 2. Download `cartwheel-lua-tools-<version>.zip` from a [release](https://github.com/monteslu/cartwheel-engine-lua/releases)

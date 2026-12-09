@@ -1,9 +1,9 @@
 # What this repository builds against, fetched into deps/ on first use (sha256 checked).
 # The engine release and its prebuilt SDKs:
-cartwheel-sdk:linux-x64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.117.8/cartwheel-sdk-0.117.8-linux-x64.tar.gz v0.117.8 123b0ff237b2dbaff6102171b0ced0c93eb5a3a4dcc1ab2f00b31e6f4ec3732a
-cartwheel-sdk:cart-wgpu https://github.com/monteslu/cartwheel-engine/releases/download/v0.117.8/cartwheel-sdk-0.117.8-cart-wgpu.tar.gz v0.117.8 0b8b14c1ae024dca6f1bff3831872ab78964d260d7f53cbc391e18c2efa7d611
+cartwheel-sdk:linux-x64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.121.0/cartwheel-sdk-0.121.0-linux-x64.tar.gz v0.121.0 6aec0087a767eda7b711104f69a093ff625736a2a96ef68509e2b7f1a37a190e
+cartwheel-sdk:cart-wgpu https://github.com/monteslu/cartwheel-engine/releases/download/v0.121.0/cartwheel-sdk-0.121.0-cart-wgpu.tar.gz v0.121.0 c228a7a112400587ec233c591b67c8dd3f53db755a01d5c7eefd5d0e85b6f032
 # The engine's API as data (docs/api.json at the same release; the SDK does not carry it): tools/gen-bindings.mjs reads it
-file:cartwheel-api https://raw.githubusercontent.com/monteslu/cartwheel-engine/v0.117.8/docs/api.json v0.117.8 a3265fb22345ac822687a314e73a51e6e6e5fdd7f9e63a7cb963c1edcc34b1b5
+file:cartwheel-api https://raw.githubusercontent.com/monteslu/cartwheel-engine/v0.121.0/docs/api.json v0.121.0 d5562f79ee85b0c4c8b2515006ae6cf5a4121f5ff7724645a9d93949c4d2e635
 # Lua 5.4.7 (vendor/lua) and the runtime JIT (runtime/jit), with patches/lua-wasm-jit applied on top:
 src:lua-wasm-jit https://github.com/monteslu/lua-wasm-jit/archive/ff2d244db1e838310d682713e3bca6bd472a0113.tar.gz ff2d244 6798366153eb5ac83a350c3e8fc9676d6c27318f0ddb6260669deedcbdf47556
 # The C starter game: Lantern Trail's art and scenes (examples/lanterntrail packs them), and the C build the
@@ -11,17 +11,17 @@ src:lua-wasm-jit https://github.com/monteslu/lua-wasm-jit/archive/ff2d244db1e838
 src:cartwheel-starter https://github.com/monteslu/cartwheel-starter/archive/7dae3b4be298dc682eaaa58b6aac9cf618d2956b.tar.gz 7dae3b4 5948d2f1bbdef8a2aa75a6d477d1e22a312035d7c0c0a5f6bbb99de9a41b2d3b
 # What the prebuilt player draws with (cmake/player.cmake). The engine's source at the SDK's commit, for the program
 # tables it ships beside its samples, templates and games (only those files are unpacked):
-src:cartwheel-engine https://github.com/monteslu/cartwheel-engine/archive/b456f81ed410e78d74b77cdde4bd51e2c07bf440.tar.gz v0.117.8 646f662d8d02a2406f5d556099ab0468a8bea3bccfe28664f006fe736c0c1c13
+src:cartwheel-engine https://github.com/monteslu/cartwheel-engine/archive/b96e37f356ff88f5dfb9e95dc1466a05d9b06ce9.tar.gz v0.121.0 d7bb823e42b0bdfe3f51cd90fe84ff91fed9f451610133ab4c0b78c9c4387ca8
 # three.c at the engine's pin (its renderer and runtime program builder, with patches/three.c applied on top), and what
 # the builder embeds: quickjs-ng and the three.js package (the pins of three.c's tools/fetch-builder-deps.sh)
-src:three.c https://github.com/monteslu/three.c/archive/56c805ce85b48ddef5cbdb16aec5febdbd8130c8.tar.gz v0.187.59 d45ae7fcb21f91b64a9e128659ecc4b2be5d62487debf4542d18d234103e928a
+src:three.c https://github.com/monteslu/three.c/archive/702209466f67298390fdd82e37a66d6d67fec962.tar.gz v0.187.66 a3a79009f8e756130f28d2b97b07639437938cd6838dc9a74d8a3aaec789b8dd
 src:quickjs https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.17.0.tar.gz v0.17.0 559bc4c420475e55c7ab4510adbc562f55d7524d75e8e89d79ce4bb02f5687d9
 src:three.js https://registry.npmjs.org/three/-/three-0.187.0.tgz 0.187.0 ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728
 # The engine's SDKs for the other hosts: tools/pack.mjs takes the asset packer (bin/cwpack) from the one for the
 # machine it runs on, so packing a game needs no compiler on any of them
-cartwheel-sdk:linux-arm64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.117.8/cartwheel-sdk-0.117.8-linux-arm64.tar.gz v0.117.8 c054e10e85cc1fa730de6ac98e4bd8eaaa932e148d46c6270c43119def32e929
-cartwheel-sdk:macos-arm64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.117.8/cartwheel-sdk-0.117.8-macos-arm64.tar.gz v0.117.8 a60fda27af5fa66129149c8d780b81d9eb97415d6e59f1172575d46f59bcc333
-cartwheel-sdk:windows-x64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.117.8/cartwheel-sdk-0.117.8-windows-x64.tar.gz v0.117.8 ee096fb2a24a52c0e3f568ae87a7e42b13f70dfeb1c513017d679fb654d81dce
+cartwheel-sdk:linux-arm64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.121.0/cartwheel-sdk-0.121.0-linux-arm64.tar.gz v0.121.0 74d68725d44e21137cfa60c2b9987f2edf78850642bbd8fa94fc4a728fd973a0
+cartwheel-sdk:macos-arm64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.121.0/cartwheel-sdk-0.121.0-macos-arm64.tar.gz v0.121.0 017ed34a71805b92642919ea565077a1dbbd4eb781540129fc4028434706ad5b
+cartwheel-sdk:windows-x64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.121.0/cartwheel-sdk-0.121.0-windows-x64.tar.gz v0.121.0 2a1f7d44f030138c8cf9c10984f114ae28c64f9df272984b3a67dbf110ee1c72
 # The native player a packed game is exported with (tools/export-native.mjs: the cart runs in wasmcart-native),
 # one archive a target, as that project releases them:
 wasmcart-native:linux-x86_64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.0/wasmcart-native-linux-x86_64.tar.gz v0.17.0 3ed3379f6bf0c32e507c8ef796a4e5b74282ae6aa77eac93bbd66116090677a1

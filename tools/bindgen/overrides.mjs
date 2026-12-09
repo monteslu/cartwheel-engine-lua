@@ -26,6 +26,7 @@ export default {
   threadCallbacks: {
     cw_range_fn: 'its callback runs on worker threads; Lua runs on the main thread only',
     cw_single_fn: 'its callback runs on a worker thread; Lua runs on the main thread only',
+    cw_each_fn: 'its callback runs on worker threads; Lua runs on the main thread only',
     cw_audio_fill_fn: 'its callback runs on the audio thread; Lua runs on the main thread only',
   },
   // callbacks that run only while the call does (a walk, a filter): the Lua function is not kept after it

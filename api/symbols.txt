@@ -1134,6 +1134,7 @@ cw_node3d_global_position both
 cw_node3d_global_transform both
 cw_node3d_look_at both
 cw_node3d_object both
+cw_node3d_object_touched both
 cw_node3d_position both
 cw_node3d_quaternion both
 cw_node3d_set_object both
@@ -1223,6 +1224,7 @@ cw_orca_lines both
 cw_orca_solve both
 cw_packed_scene_free both
 cw_packed_scene_path both
+cw_parallel_each both
 cw_parallel_for both
 cw_particles_alive both
 cw_particles_burst both
@@ -2591,6 +2593,7 @@ t3_catmull_rom_curve3_new both
 t3_circle_geometry_new both
 t3_color_hex both
 t3_color_hsl both
+t3_compressed_array_texture_new both
 t3_cone_geometry_new both
 t3_cube_render_target_new both
 t3_cube_texture_new both
@@ -2635,6 +2638,8 @@ t3_gen_base_gl both
 t3_gen_base_wgpu both
 t3_gen_common both
 t3_gen_dfg_lut cart
+t3_gen_drop_discards both
+t3_gen_frag_discards both
 t3_gen_gl_build both
 t3_gen_gl_flush both
 t3_gen_gl_free both
@@ -2813,6 +2818,10 @@ t3_renderer_clear both
 t3_renderer_clears_target both
 t3_renderer_clip_z both
 t3_renderer_compile both
+t3_renderer_cull_ahead both
+t3_renderer_cull_ahead_finish both
+t3_renderer_cull_ahead_run both
+t3_renderer_cull_ahead_stats both
 t3_renderer_destroy both
 t3_renderer_forget both
 t3_renderer_generated_covered both
@@ -2886,6 +2895,7 @@ t3_renderer_set_tone_mapping both
 t3_renderer_set_triangle_culling both
 t3_renderer_set_viewport both
 t3_renderer_shadow_needs_update both
+t3_renderer_texture_format_supported both
 t3_renderer_use_wgpu both
 t3_renderer_wgpu_defer both
 t3_renderer_wgpu_read both
@@ -2924,6 +2934,7 @@ t3_tetrahedron_geometry_new both
 t3_texture_add_update_range both
 t3_texture_adopt_gl both
 t3_texture_adopt_wgpu both
+t3_texture_block_bytes both
 t3_texture_from_gl both
 t3_texture_from_wgpu both
 t3_texture_gl_name both
@@ -2986,9 +2997,11 @@ t3_wgpu_flush both
 t3_wgpu_format_unfilterable both
 t3_wgpu_geometry_interleaved both
 t3_wgpu_geometry_morph_slot both
+t3_wgpu_has_bc both
 t3_wgpu_index both
 t3_wgpu_index_in_arena both
 t3_wgpu_instance_record both
+t3_wgpu_irec_partial_writes both
 t3_wgpu_memo_epoch both
 t3_wgpu_mip_min_target both
 t3_wgpu_msaa_discards both

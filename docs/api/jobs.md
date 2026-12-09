@@ -142,6 +142,12 @@ Not in the `cw` table: its callback runs on worker threads; Lua runs on the main
 
 C: `void cw_parallel_for(int count, int min_batch, cw_range_fn fn, void *ctx)`
 
+### cw_parallel_each (not bound)
+
+Not in the `cw` table: its callback runs on worker threads; Lua runs on the main thread only.
+
+C: `void cw_parallel_each(int count, int min_batch, cw_each_fn each, void *ctx)`
+
 ### cw.jobs_get_stats
 
 ```lua
@@ -161,6 +167,7 @@ cumulative jobs and chunks run, per thread index; never reset
 **numbers**
 
 - `cw.JOB_CHUNKS`: 128
+- `cw.PARALLEL_EACH`: 1
 
 ## Structs
 

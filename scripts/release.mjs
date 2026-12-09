@@ -143,11 +143,32 @@ function selfTest() {
     if (!ok) failed++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} release: a lock without ${drop} is refused${ok ? `: ${errs[0].slice(0, 100)}` : ''}`);
   }
-  // and this tree itself: its changelog's newest section is a tag its pins accept
-  const top = /^## \[?(\d+\.\d+\.\d+-\d+)\]?/m.exec(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8'));
-  const here = top ? checkTag(`v${top[1]}`) : { error: 'CHANGELOG.md has no "## <version>" section' };
-  if (here.error) failed++;
-  console.log(`${here.error ? 'FAIL' : 'ok  '} release: this tree's newest changelog section${top ? ` (${top[1]})` : ''} ${here.error ? `cannot be tagged: ${here.error}` : `can be tagged v${here.version} (engine ${here.engine} is the pinned SDK)`}`);
+  // this tree's own pins (every engine pin read from scripts/deps.lock, not a stand-in): the first release on the
+  // pinned engine is accepted once its changelog section exists, and a tag of the engine the tree moved from is not
+  const pinned = engineVersion();
+  const expectTree = (tag, why, text) => {
+    const r = checkTag(tag, text === undefined ? {} : { changelog: text });
+    const ok = why === null ? !r.error : !!r.error && why.test(r.error);
+    if (!ok) failed++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} release (this tree, engine ${pinned}) ${why === null ? `accepts ${tag}` : `refuses ${tag}`}${ok ? (r.error ? `: ${r.error.slice(0, 110)}` : '') : `: got ${JSON.stringify(r)}`}`);
+  };
+  expectTree(`v${pinned}-1`, null, `# Changelog\n\n## ${pinned}-1\n\n- one\n`);
+  expectTree(`v${pinned}-1`, new RegExp(`no section "## ${pinned.replace(/[.]/g, '\\.')}-1"`), '# Changelog\n');
+  if (pinned !== '0.117.8') {
+    for (const n of [1, 5, 6]) expectTree(`v0.117.8-${n}`, new RegExp(`names engine 0\\.117\\.8, and this tree is built on engine ${pinned.replace(/[.]/g, '\\.')}`), `# Changelog\n\n## 0.117.8-${n}\n\n- one\n`);
+  }
+  // and this tree itself: its changelog's newest section is a tag its pins accept, or (right after the pins moved to
+  // a new engine, before that release's section is written) one of an older engine, whose next tag is v<pinned>-1
+  const text = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
+  const top = /^## \[?(\d+\.\d+\.\d+)-(\d+)\]?/m.exec(text);
+  const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+  if (top && top[1] !== pinned && older(top[1], pinned) < 0) {
+    console.log(`ok   release: this tree's newest changelog section (${top[1]}-${top[2]}) is of engine ${top[1]}; the pins moved to ${pinned}, so the next tag is v${pinned}-1 and \`check\` refuses it until CHANGELOG.md has its "## ${pinned}-1" section`);
+  } else {
+    const here = top ? checkTag(`v${top[1]}-${top[2]}`) : { error: 'CHANGELOG.md has no "## <version>" section' };
+    if (here.error) failed++;
+    console.log(`${here.error ? 'FAIL' : 'ok  '} release: this tree's newest changelog section${top ? ` (${top[1]}-${top[2]})` : ''} ${here.error ? `cannot be tagged: ${here.error}` : `can be tagged v${here.version} (engine ${here.engine} is the pinned SDK)`}`);
+  }
   process.exit(failed ? 1 : 0);
 }
 
