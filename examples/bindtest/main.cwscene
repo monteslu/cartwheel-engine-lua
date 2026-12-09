@@ -1,0 +1,9 @@
+[scene format=1]
+
+[node name="Level" type="Node3D"]
+
+[node name="Camera" parent="." type="Camera3D"]
+position = vec3(0, 4, 12)
+
+[node name="Marker" parent="." type="Node3D"]
+position = vec3(1, 2, 3)

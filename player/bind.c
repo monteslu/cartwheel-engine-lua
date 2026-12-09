@@ -1,99 +1,25 @@
-/* The `cw` table: the engine's calls, by their C names without the cw_ prefix
- * (cw_node_get is cw.node_get; three.c's t3_object_add is cw.t3_object_add).
- * Hand-written for the calls Lantern Trail uses; the shapes here are what a
- * generator will follow for the rest of the API:
+/* The `cw` table. The engine's calls are generated (player/gen/, by
+ * tools/gen-bindings.mjs from the engine's API data); this file holds the idioms
+ * they are made of (bind.h lists the shapes) and the bindings written by hand:
+ * what a signature cannot express (struct fields a game reads, arrays whose
+ * length the signature does not carry, callbacks with no user pointer) and the
+ * few extras Lua needs (typed property setters, debug cells, cw.new).
  *
- *   handles    a node is a userdata (one per live node, so n1 == n2 works);
- *              node.prop and node.prop = v read and write its properties by
- *              name. Every other handle (a sound, a voice, a resource, a
- *              font, an animation) is an integer. three.c objects and other C
- *              pointers are light userdata; a null pointer is nil.
- *   vectors    never tables on the way out: a vec3 is three results, a rect
- *              four, a colour four. On the way in they are plain numbers too
- *              (node3d_set_position(n, x, y, z)). Nothing here allocates per
- *              call, so a frame of game code makes no garbage.
- *   values     cw_value in: a boolean, a number, a string, a node, or the typed
- *              forms node_set_vec3 / node_set_color (cw_val_vec3 and
- *              cw_val_color in C); node.prop = {x, y, z} also works.
- *              cw_value out: its parts as results (node_get_prop), or one
- *              value for node.prop (a vector comes as a new table there).
- *   structs    a C struct passed by pointer (cw_play_desc, cw_text_style,
- *              cw_shell_desc) is a table with the same field names; missing
- *              fields are zero. The fields are read with keys interned once
- *              at start, straight from the table (no string hashing per
- *              call), so a game can keep one style table and reuse it.
- *   callbacks  a Lua function, kept in the registry; signal arguments
- *              arrive converted (a node as its userdata).
- *   debug      debug_field(name, type, count) gives a cell the engine reads;
- *              debug_set(cell, value [, index]) writes it. */
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+ * Every hand-written binding is an H(name) in the table at the end; a comment
+ * starting "cw.name(" above its function is its entry in docs/api/. A name in
+ * that table wins over a generated one (the generator leaves it out). */
+#include "gen/cwl_gen.h"
 
-#include "cartwheel/anim.h"
-#include "cartwheel/audio.h"
-#include "cartwheel/core.h"
-#include "cartwheel/debug.h"
-#include "cartwheel/input.h"
-#include "cartwheel/physics_nodes.h"
-#include "cartwheel/profile.h"
-#include "cartwheel/project.h"
-#include "cartwheel/prompt.h"
-#include "cartwheel/quality.h"
-#include "cartwheel/render2d.h"
-#include "cartwheel/resource.h"
-#include "cartwheel/scene_file.h"
-#include "cartwheel/shell.h"
-#include "cartwheel/ui.h"
-
-#include "cwl.h"
-/* Lua's own table code: struct fields are read with pre-interned keys */
-#include "lobject.h"
-#include "lstate.h"
-#include "ltable.h"
-
-/* ── interned keys ──────────────────────────────────────────────────── */
-
-#define KEYS(K) \
-  K(x) K(y) K(z) K(w) K(r) K(g) K(b) K(a) K(size) K(outline_width) K(bus) K(loop) K(volume) K(pitch) K(title) K(subtitle) \
-  K(max_players) K(game_save_size) K(game_save_version) K(very_low) K(low) K(medium) \
-  K(high) K(ultra) K(wrap_width) K(align) K(fixed_size) K(own_backdrop) K(fade_in) K(shared_screen)
-#define K_DECL(n) static TString *k_##n;
-KEYS(K_DECL)
-
-static void keys_init(lua_State *L) {
-  lua_newtable(L); /* keeps them alive */
-#define K_INIT(n) \
-  lua_pushliteral(L, #n); \
-  k_##n = tsvalue(s2v(L->top.p - 1)); \
-  lua_rawseti(L, -2, lua_rawlen(L, -2) + 1);
-  KEYS(K_INIT)
-  lua_setfield(L, LUA_REGISTRYINDEX, "cwl.keys");
-}
-
-/* the field `k` of the table at stack index idx (a positive index), or NULL when it is absent or idx is no table */
-static inline const TValue *fld(lua_State *L, int idx, TString *k) {
-  const TValue *o = s2v(L->ci->func.p + idx);
-  if (idx > lua_gettop(L) || !ttistable(o)) return NULL;
-  const TValue *v = luaH_getshortstr(hvalue(o), k);
-  return ttisnil(v) ? NULL : v;
-}
-static inline double fnum(const TValue *v, double def) { return !v ? def : ttisfloat(v) ? fltvalue(v) : ttisinteger(v) ? (double)ivalue(v) : def; }
-static inline bool fbool(const TValue *v) { return v && !l_isfalse(v); }
-/* the i-th array item of the table at idx as a number (1-based) */
-static inline double aitem(lua_State *L, int idx, int i, double def) {
-  const TValue *o = s2v(L->ci->func.p + idx);
-  if (!ttistable(o)) return def;
-  return fnum(luaH_getint(hvalue(o), i), def);
-}
+Table *cwl_node_mt, *cwl_struct_mt;
 
 /* ── handles ────────────────────────────────────────────────────────── */
 
 #define NODE_MT "cw.node"
+#define STRUCT_MT "cw.struct"
 static int ref_nodes = LUA_NOREF; /* id -> userdata, weak values */
+static int ref_fns = LUA_NOREF;   /* function or table -> its registry reference */
 
-static void push_node(lua_State *L, cw_node n) {
+void cwl_push_node(lua_State *L, cw_node n) {
   if (!n.id) { lua_pushnil(L); return; }
   lua_rawgeti(L, LUA_REGISTRYINDEX, ref_nodes);
   if (lua_rawgeti(L, -1, (lua_Integer)n.id) == LUA_TUSERDATA) {
@@ -109,51 +35,81 @@ static void push_node(lua_State *L, cw_node n) {
   lua_remove(L, -2);
 }
 
-/* a node argument; nil is the null node (the engine's calls take it as "no node") */
-static inline cw_node to_node(lua_State *L, int idx) {
-  cw_node *u = lua_touserdata(L, idx);
-  if (u && lua_rawlen(L, idx) == sizeof(cw_node)) return *u;
-  if (!lua_isnoneornil(L, idx)) luaL_typeerror(L, idx, "node");
-  return (cw_node){ 0 };
+/* for the player's other files (cwl.h): a node argument, as the bindings read it */
+cw_node cwl_to_node(lua_State *L, int idx) { return cwl_node_arg(L, idx); }
+
+/* the reference of the value on top of the stack (a function or a table), made once per value; pops it */
+static int ref_of_top(lua_State *L) {
+  lua_rawgeti(L, LUA_REGISTRYINDEX, ref_fns);
+  lua_pushvalue(L, -2);
+  if (lua_rawget(L, -2) == LUA_TNUMBER) {
+    int ref = (int)lua_tointeger(L, -1);
+    lua_pop(L, 3);
+    return ref;
+  }
+  lua_pop(L, 1);
+  lua_pushvalue(L, -2);
+  int ref = luaL_ref(L, LUA_REGISTRYINDEX);
+  lua_pushvalue(L, -2);
+  lua_pushinteger(L, ref);
+  lua_rawset(L, -3);
+  lua_pop(L, 2);
+  return ref;
+}
+int cwl_fn_ref(lua_State *L, int idx) {
+  if (lua_isnoneornil(L, idx)) return LUA_NOREF;
+  luaL_checktype(L, idx, LUA_TFUNCTION);
+  lua_pushvalue(L, idx);
+  return ref_of_top(L);
+}
+int cwl_table_ref(lua_State *L, Table *t) {
+  luaL_checkstack(L, 6, NULL);
+  sethvalue2s(L, L->top.p, t);
+  L->top.p++;
+  return ref_of_top(L);
+}
+void *cwl_tmp(lua_State *L, size_t bytes, void *stack, size_t cap) {
+  if (bytes <= cap) return stack;
+  luaL_checkstack(L, 4, NULL);
+  return lua_newuserdatauv(L, bytes, 0); /* stays on the stack until the binding returns */
 }
 
-#define HANDLE(T, L, i) ((T){ (uint64_t)luaL_checkinteger(L, i) })
-#define push_handle(L, h) lua_pushinteger(L, (lua_Integer)(h).id)
-static inline void push_ptr(lua_State *L, const void *p) {
-  if (p) lua_pushlightuserdata(L, (void *)p);
-  else lua_pushnil(L);
-}
 static inline float argf(lua_State *L, int i) { return (float)luaL_checknumber(L, i); }
 static inline float optf(lua_State *L, int i, float d) { return (float)luaL_optnumber(L, i, d); }
-static inline cw_color argcolor(lua_State *L, int i) { return (cw_color){ optf(L, i, 0), optf(L, i + 1, 0), optf(L, i + 2, 0), optf(L, i + 3, 0) }; }
+#define HANDLE(T, L, i) ((T){ (uint64_t)luaL_checkinteger(L, i) })
 
 /* ── cw_value ───────────────────────────────────────────────────────── */
 
+enum { KX, KY, KZ, KW, KR, KG, KB, KA, KCOUNT };
+static TString *vk[KCOUNT];
+
 /* a Lua value as a cw_value: boolean, integer, number, string, node, or a table of 2 to 4 numbers
  * ({x, y, z} or {x =, y =, z =}; {r =, g =, b =, a =} is a colour) */
-static cw_value to_value(lua_State *L, int idx) {
+cw_value cwl_to_value(lua_State *L, int idx) {
   switch (lua_type(L, idx)) {
     case LUA_TBOOLEAN: return cw_val_bool(lua_toboolean(L, idx));
     case LUA_TNUMBER: return cw_val_float(lua_tonumber(L, idx)); /* a float that is whole sets an integer property too */
     case LUA_TSTRING: return cw_val_string(lua_tostring(L, idx));
     case LUA_TUSERDATA: {
       cw_value v = { CW_T_NODE };
-      v.node = to_node(L, idx);
+      v.node = cwl_node_arg(L, idx);
       return v;
     }
     case LUA_TTABLE: {
-      const TValue *r = fld(L, idx, k_r);
-      if (r) return cw_val_color((float)fnum(r, 0), (float)fnum(fld(L, idx, k_g), 0), (float)fnum(fld(L, idx, k_b), 0), (float)fnum(fld(L, idx, k_a), 1));
-      const TValue *x = fld(L, idx, k_x);
-      if (x) {
-        const TValue *z = fld(L, idx, k_z), *w = fld(L, idx, k_w);
+      Table *t = hvalue(s2v(L->ci->func.p + idx));
+      const TValue *r = cwl_fld(t, vk[KR]), *x;
+#define N(k, d) ((float)cwl_tnum(luaH_getshortstr(t, vk[k]), d))
+      if (r) return cw_val_color(N(KR, 0), N(KG, 0), N(KB, 0), N(KA, 1));
+      if ((x = cwl_fld(t, vk[KX]))) {
+        const TValue *z = cwl_fld(t, vk[KZ]), *w = cwl_fld(t, vk[KW]);
         cw_value v = { w ? CW_T_VEC4 : z ? CW_T_VEC3 : CW_T_VEC2 };
-        v.v[0] = (float)fnum(x, 0), v.v[1] = (float)fnum(fld(L, idx, k_y), 0), v.v[2] = (float)fnum(z, 0), v.v[3] = (float)fnum(w, 0);
+        v.v[0] = N(KX, 0), v.v[1] = N(KY, 0), v.v[2] = N(KZ, 0), v.v[3] = N(KW, 0);
         return v;
       }
-      int n = (int)lua_rawlen(L, idx);
+#undef N
+      int n = (int)luaH_getn(t);
       cw_value v = { n >= 4 ? CW_T_VEC4 : n == 3 ? CW_T_VEC3 : CW_T_VEC2 };
-      for (int i = 0; i < 4 && i < n; i++) v.v[i] = (float)aitem(L, idx, i + 1, 0);
+      for (int i = 0; i < 4 && i < n; i++) v.v[i] = (float)cwl_tnum(luaH_getint(t, i + 1), 0);
       return v;
     }
     default: luaL_typeerror(L, idx, "a property value"); return (cw_value){ 0 };
@@ -161,7 +117,7 @@ static cw_value to_value(lua_State *L, int idx) {
 }
 
 /* a cw_value as results: one for a scalar, its parts for a vector */
-static int push_value_parts(lua_State *L, const cw_value *v) {
+int cwl_push_value_parts(lua_State *L, const cw_value *v) {
   switch (v->type) {
     case CW_T_BOOL: lua_pushboolean(L, v->b); return 1;
     case CW_T_INT: lua_pushinteger(L, v->i); return 1;
@@ -172,70 +128,76 @@ static int push_value_parts(lua_State *L, const cw_value *v) {
       for (int i = 0; i < 4; i++) lua_pushnumber(L, v->v[i]);
       return 4;
     case CW_T_STRING: case CW_T_ENUM: lua_pushstring(L, v->s); return 1;
-    case CW_T_NODE: push_node(L, v->node); return 1;
+    case CW_T_NODE: cwl_push_node(L, v->node); return 1;
     case CW_T_RES: lua_pushinteger(L, (lua_Integer)v->res); return 1;
     default: lua_pushnil(L); return 1;
   }
 }
 
 /* a cw_value as one value: a vector as a new table (node.prop, signal arguments) */
-static void push_value(lua_State *L, const cw_value *v) {
-  static const char *const xyzw[] = { "x", "y", "z", "w" }, *const rgba[] = { "r", "g", "b", "a" };
+void cwl_push_value(lua_State *L, const cw_value *v) {
   int n = v->type == CW_T_VEC2 ? 2 : v->type == CW_T_VEC3 ? 3 : v->type == CW_T_VEC4 || v->type == CW_T_QUAT || v->type == CW_T_COLOR ? 4 : 0;
-  if (!n) { push_value_parts(L, v); return; }
+  if (!n) { cwl_push_value_parts(L, v); return; }
   lua_createtable(L, 0, n);
   for (int i = 0; i < n; i++) {
     lua_pushnumber(L, v->v[i]);
-    lua_setfield(L, -2, (v->type == CW_T_COLOR ? rgba : xyzw)[i]);
+    cwl_setk(L, vk[(v->type == CW_T_COLOR ? KR : KX) + i]);
   }
 }
 
 /* ── nodes ──────────────────────────────────────────────────────────── */
 
-static int l_scene_app_tree(lua_State *L) { push_ptr(L, cw_scene_app_tree()); return 1; }
-static int l_tree_root(lua_State *L) { push_node(L, cw_tree_root(lua_touserdata(L, 1))); return 1; }
-static int l_node_get(lua_State *L) { push_node(L, cw_node_get(to_node(L, 1), luaL_checkstring(L, 2))); return 1; }
-static int l_node_new(lua_State *L) { push_node(L, cw_node_new(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
-static int l_node_add_child(lua_State *L) { cw_node_add_child(to_node(L, 1), to_node(L, 2)); return 0; }
-static int l_node_free(lua_State *L) { cw_node_free(to_node(L, 1)); return 0; }
-static int l_node_is(lua_State *L) { lua_pushboolean(L, cw_node_is(to_node(L, 1), luaL_checkstring(L, 2))); return 1; }
-static int l_node_in_group(lua_State *L) { lua_pushboolean(L, cw_node_in_group(to_node(L, 1), luaL_checkstring(L, 2))); return 1; }
-static int l_node_parent(lua_State *L) { push_node(L, cw_node_parent(to_node(L, 1))); return 1; }
-static int l_node_child_count(lua_State *L) { lua_pushinteger(L, cw_node_child_count(to_node(L, 1))); return 1; }
-static int l_node_child(lua_State *L) { push_node(L, cw_node_child(to_node(L, 1), (int)luaL_checkinteger(L, 2))); return 1; }
-static int l_node_name(lua_State *L) { lua_pushstring(L, cw_node_name(to_node(L, 1))); return 1; }
-static int l_node_id(lua_State *L) { lua_pushinteger(L, (lua_Integer)to_node(L, 1).id); return 1; }
-static int l_node_path(lua_State *L) {
-  char buf[512];
-  cw_node_path(to_node(L, 1), to_node(L, 2), buf, sizeof buf);
-  lua_pushstring(L, buf);
-  return 1;
-}
-/* tree_group(tree, group): the nodes in a group, as a new array */
+/* cw.node_id(node) -> integer: the node's id (the number the engine's handle holds) */
+static int l_node_id(lua_State *L) { lua_pushinteger(L, (lua_Integer)cwl_node_arg(L, 1).id); return 1; }
+/* cw.tree_group(tree, group) -> {node...}: the nodes in a group, in tree order, as a new array */
 static int l_tree_group(lua_State *L) {
   cw_node *nodes;
-  int n = cw_tree_group(lua_touserdata(L, 1), luaL_checkstring(L, 2), &nodes);
+  int n = cw_tree_group(cwl_to_ptr(L, 1), luaL_checkstring(L, 2), &nodes);
   lua_createtable(L, n, 0);
   for (int i = 0; i < n; i++) {
-    push_node(L, nodes[i]);
+    cwl_push_node(L, nodes[i]);
     lua_rawseti(L, -2, i + 1);
   }
   return 1;
 }
-static int l_node_set(lua_State *L) { lua_pushboolean(L, cw_node_set(to_node(L, 1), luaL_checkstring(L, 2), to_value(L, 3))); return 1; }
-static int l_node_set_float(lua_State *L) { lua_pushboolean(L, cw_node_set(to_node(L, 1), luaL_checkstring(L, 2), cw_val_float(luaL_checknumber(L, 3)))); return 1; }
+/* cw.node_set_float(node, prop, number) -> boolean: cw_node_set with cw_val_float, no conversion guessed */
+static int l_node_set_float(lua_State *L) { lua_pushboolean(L, cw_node_set(cwl_node_arg(L, 1), luaL_checkstring(L, 2), cw_val_float(luaL_checknumber(L, 3)))); return 1; }
+/* cw.node_set_vec3(node, prop, x, y, z) -> boolean: cw_node_set with cw_val_vec3 (no table made) */
 static int l_node_set_vec3(lua_State *L) {
-  lua_pushboolean(L, cw_node_set(to_node(L, 1), luaL_checkstring(L, 2), cw_val_vec3(argf(L, 3), argf(L, 4), argf(L, 5))));
+  lua_pushboolean(L, cw_node_set(cwl_node_arg(L, 1), luaL_checkstring(L, 2), cw_val_vec3(argf(L, 3), argf(L, 4), argf(L, 5))));
   return 1;
 }
+/* cw.node_set_color(node, prop, r, g, b [, a]) -> boolean: cw_node_set with cw_val_color (a is 1 when left out) */
 static int l_node_set_color(lua_State *L) {
-  lua_pushboolean(L, cw_node_set(to_node(L, 1), luaL_checkstring(L, 2), cw_val_color(argf(L, 3), argf(L, 4), argf(L, 5), optf(L, 6, 1))));
+  lua_pushboolean(L, cw_node_set(cwl_node_arg(L, 1), luaL_checkstring(L, 2), cw_val_color(argf(L, 3), argf(L, 4), argf(L, 5), optf(L, 6, 1))));
   return 1;
 }
+/* cw.node_get_prop(node, prop) -> value...: the property's value (a vector as its numbers); nothing when the node has
+ * no such property */
 static int l_node_get_prop(lua_State *L) {
   cw_value v = { 0 };
-  if (!cw_node_get_prop(to_node(L, 1), luaL_checkstring(L, 2), &v)) return 0;
-  return push_value_parts(L, &v);
+  if (!cw_node_get_prop(cwl_node_arg(L, 1), luaL_checkstring(L, 2), &v)) return 0;
+  return cwl_push_value_parts(L, &v);
+}
+/* cw.node_props(node) -> {{name =, type =, flags =, doc =, owner =}...}: every property of the node's type chain, base
+ * type first (owner is the name of the type that declares it) */
+static int l_node_props(lua_State *L) {
+  enum { CAP = 512 };
+  const cw_prop **props = lua_newuserdatauv(L, sizeof(*props) * CAP * 2, 0);
+  const cw_node_type **owners = (const cw_node_type **)(props + CAP);
+  int n = cw_node_props(cwl_node_arg(L, 1), props, owners, CAP);
+  if (n > CAP) n = CAP;
+  lua_createtable(L, n, 0);
+  for (int i = 0; i < n; i++) {
+    lua_createtable(L, 0, 5);
+    lua_pushstring(L, props[i]->name), lua_setfield(L, -2, "name");
+    lua_pushinteger(L, props[i]->type), lua_setfield(L, -2, "type");
+    lua_pushinteger(L, props[i]->flags), lua_setfield(L, -2, "flags");
+    lua_pushstring(L, props[i]->doc), lua_setfield(L, -2, "doc");
+    lua_pushstring(L, owners[i] ? owners[i]->name : NULL), lua_setfield(L, -2, "owner");
+    lua_rawseti(L, -2, i + 1);
+  }
+  return 1;
 }
 /* node.prop */
 static int node_index(lua_State *L) {
@@ -243,14 +205,14 @@ static int node_index(lua_State *L) {
   cw_node *u = lua_touserdata(L, 1);
   const char *key = lua_tostring(L, 2);
   if (!key || !cw_node_get_prop(*u, key, &v)) return 0;
-  push_value(L, &v);
+  cwl_push_value(L, &v);
   return 1;
 }
 /* node.prop = value */
 static int node_newindex(lua_State *L) {
   cw_node *u = lua_touserdata(L, 1);
   const char *key = luaL_checkstring(L, 2);
-  if (!cw_node_set(*u, key, to_value(L, 3))) return luaL_error(L, "node %s has no property %s (or the value does not fit it)", cw_node_name(*u), key);
+  if (!cw_node_set(*u, key, cwl_to_value(L, 3))) return luaL_error(L, "node %s has no property %s (or the value does not fit it)", cw_node_name(*u), key);
   return 0;
 }
 static int node_eq(lua_State *L) {
@@ -265,43 +227,37 @@ static int node_tostring(lua_State *L) {
   return 1;
 }
 
-static int l_node3d_position(lua_State *L) {
-  t3_vec3 p = cw_node3d_position(to_node(L, 1));
-  lua_pushnumber(L, p.x), lua_pushnumber(L, p.y), lua_pushnumber(L, p.z);
-  return 3;
-}
-static int l_node3d_set_position(lua_State *L) {
-  cw_node3d_set_position(to_node(L, 1), (t3_vec3){ argf(L, 2), argf(L, 3), argf(L, 4) });
-  return 0;
-}
-static int l_node3d_object(lua_State *L) { push_ptr(L, cw_node3d_object(to_node(L, 1))); return 1; }
-static int l_character3d_move_and_slide(lua_State *L) { lua_pushboolean(L, cw_character3d_move_and_slide(to_node(L, 1), argf(L, 2))); return 1; }
-static int l_scene_app_change_scene(lua_State *L) { lua_pushboolean(L, cw_scene_app_change_scene(luaL_checkstring(L, 1), lua_toboolean(L, 2))); return 1; }
-
-/* ── signals: connect(emitter, signal, fn) -> connection id; fn(emitter, ...arguments) ── */
+/* ── signals ────────────────────────────────────────────────────────── */
 
 static void signal_call(cw_node emitter, const cw_value *args, int argc, void *user) {
   lua_State *L = cwl_L;
   lua_rawgeti(L, LUA_REGISTRYINDEX, (int)(intptr_t)user);
-  push_node(L, emitter);
-  for (int i = 0; i < argc; i++) push_value(L, &args[i]);
+  luaL_checkstack(L, argc + 4, NULL);
+  cwl_push_node(L, emitter);
+  for (int i = 0; i < argc; i++) cwl_push_value(L, &args[i]);
   cwl_call(argc + 1, 0, "signal");
 }
+/* cw.connect(emitter, signal, fn [, flags]) -> integer: fn(emitter, ...) runs when the signal is emitted (its
+ * arguments converted; a vector comes as a table); returns the connection id for cw.disconnect. The C form
+ * cw.connect(emitter, signal, target, method [, fn, flags]) calls a method of a target node instead. */
 static int l_connect(lua_State *L) {
-  cw_node emitter = to_node(L, 1);
+  cw_node emitter = cwl_node_arg(L, 1);
   const char *signal = luaL_checkstring(L, 2);
-  luaL_checktype(L, 3, LUA_TFUNCTION);
-  lua_pushvalue(L, 3);
-  int ref = luaL_ref(L, LUA_REGISTRYINDEX);
-  lua_pushinteger(L, (lua_Integer)cw_connect(emitter, signal, emitter, NULL, signal_call, (void *)(intptr_t)ref, 0));
+  if (lua_isfunction(L, 3)) {
+    int ref = cwl_fn_ref(L, 3);
+    lua_pushinteger(L, (lua_Integer)cw_connect(emitter, signal, emitter, NULL, signal_call, (void *)(intptr_t)ref, (uint32_t)luaL_optinteger(L, 4, 0)));
+    return 1;
+  }
+  cw_node target = cwl_node_arg(L, 3);
+  const char *method = luaL_optstring(L, 4, NULL);
+  int ref = cwl_fn_ref(L, 5);
+  lua_pushinteger(L, (lua_Integer)cw_connect(emitter, signal, target, method, ref == LUA_NOREF ? NULL : signal_call,
+                                             ref == LUA_NOREF ? NULL : (void *)(intptr_t)ref, (uint32_t)luaL_optinteger(L, 6, 0)));
   return 1;
 }
 
-/* ── three.c objects (light userdata) ───────────────────────────────── */
+/* ── three.c objects: the fields a game reads, and a walk without a registry reference ── */
 
-static int l_t3_object_add(lua_State *L) { t3_object_add(lua_touserdata(L, 1), lua_touserdata(L, 2)); return 0; }
-static int l_t3_release(lua_State *L) { t3_release(lua_touserdata(L, 1)); return 0; }
-static int l_t3_object_update_matrix_world(lua_State *L) { t3_object_update_matrix_world(lua_touserdata(L, 1), lua_toboolean(L, 2)); return 0; }
 typedef struct trav { lua_State *L; int fn; bool failed; } trav;
 static void traverse_visit(t3_object *o, void *user) {
   trav *t = user;
@@ -310,30 +266,54 @@ static void traverse_visit(t3_object *o, void *user) {
   lua_pushlightuserdata(t->L, o);
   if (lua_pcall(t->L, 1, 0, 0) != LUA_OK) t->failed = true; /* the message stays on the stack */
 }
-/* t3_object_traverse(o, fn): fn(object) for o and everything under it */
+/* cw.t3_object_traverse(o, fn): fn(object) for o and everything under it */
 static int l_t3_object_traverse(lua_State *L) {
   luaL_checktype(L, 2, LUA_TFUNCTION);
   trav t = { L, 2, false };
-  if (lua_touserdata(L, 1)) t3_object_traverse(lua_touserdata(L, 1), traverse_visit, &t);
+  void *o = cwl_to_ptr(L, 1);
+  if (o) t3_object_traverse(o, traverse_visit, &t);
   if (t.failed) return lua_error(L);
   return 0;
 }
-/* fields of t3_object, by name: t3_object_get(o, "visible"), t3_object_set(o, "cast_shadow", true) */
+typedef struct walk { lua_State *L; int fn; bool failed; } walk;
+static bool walk_visit(cw_node n, void *user) {
+  walk *w = user;
+  if (w->failed) return false;
+  lua_pushvalue(w->L, w->fn);
+  cwl_push_node(w->L, n);
+  if (lua_pcall(w->L, 1, 1, 0) != LUA_OK) { w->failed = true; return false; }
+  bool go = lua_isnil(w->L, -1) || lua_toboolean(w->L, -1); /* nothing returned: keep walking */
+  lua_pop(w->L, 1);
+  return go;
+}
+/* cw.node_walk(root, fn): fn(node) for root and every node under it, depth first; return false from fn to skip that
+ * node's children */
+static int l_node_walk(lua_State *L) {
+  luaL_checktype(L, 2, LUA_TFUNCTION);
+  walk w = { L, 2, false };
+  cw_node_walk(cwl_node_arg(L, 1), walk_visit, &w);
+  if (w.failed) return lua_error(L);
+  return 0;
+}
+/* cw.t3_object_get(o, field) -> value: a field of t3_object by name: "type", "visible", "parent", "cast_shadow",
+ * "receive_shadow", "name" (cw.get(o, "t3_object", field) reads any field) */
 static int l_t3_object_get(lua_State *L) {
-  t3_object *o = lua_touserdata(L, 1);
+  t3_object *o = cwl_to_ptr(L, 1);
   const char *k = luaL_checkstring(L, 2);
   if (!o) return 0;
   if (!strcmp(k, "type")) lua_pushinteger(L, o->type);
   else if (!strcmp(k, "visible")) lua_pushboolean(L, o->visible);
-  else if (!strcmp(k, "parent")) push_ptr(L, o->parent);
+  else if (!strcmp(k, "parent")) cwl_push_ptr(L, o->parent);
   else if (!strcmp(k, "cast_shadow")) lua_pushboolean(L, o->cast_shadow);
   else if (!strcmp(k, "receive_shadow")) lua_pushboolean(L, o->receive_shadow);
   else if (!strcmp(k, "name")) lua_pushstring(L, o->name);
   else return luaL_error(L, "t3_object has no field %s here", k);
   return 1;
 }
+/* cw.t3_object_set(o, field, value): sets "visible", "cast_shadow" or "receive_shadow" (cw.set(o, "t3_object", field,
+ * value) writes any field) */
 static int l_t3_object_set(lua_State *L) {
-  t3_object *o = lua_touserdata(L, 1);
+  t3_object *o = cwl_to_ptr(L, 1);
   const char *k = luaL_checkstring(L, 2);
   if (!o) return 0;
   if (!strcmp(k, "visible")) o->visible = lua_toboolean(L, 3);
@@ -342,10 +322,10 @@ static int l_t3_object_set(lua_State *L) {
   else return luaL_error(L, "t3_object has no field %s to set here", k);
   return 0;
 }
-/* t3_object_matrix_world(o [, instance]): its 16 numbers (column-major); with an instance index of an
- * instanced mesh, matrix_world times that instance's matrix */
+/* cw.t3_object_matrix_world(o [, instance]) -> 16 numbers: its world matrix (column-major); with an instance index of
+ * an instanced mesh, the world matrix times that instance's matrix */
 static int l_t3_object_matrix_world(lua_State *L) {
-  t3_object *o = lua_touserdata(L, 1);
+  t3_object *o = cwl_to_ptr(L, 1);
   if (!o) return 0;
   const float *a = o->matrix_world.e;
   float m[16];
@@ -362,9 +342,10 @@ static int l_t3_object_matrix_world(lua_State *L) {
   for (int i = 0; i < 16; i++) lua_pushnumber(L, a[i]);
   return 16;
 }
-/* t3_mesh_bounding_box(mesh): its geometry's local box (computed when it has none): minx miny minz maxx maxy maxz */
+/* cw.t3_mesh_bounding_box(mesh) -> minx, miny, minz, maxx, maxy, maxz: its geometry's local box (computed when it has
+ * none); nothing for an object that is not a mesh */
 static int l_t3_mesh_bounding_box(lua_State *L) {
-  t3_object *o = lua_touserdata(L, 1);
+  t3_object *o = cwl_to_ptr(L, 1);
   if (!o || (o->type != T3_MESH && o->type != T3_SKINNED_MESH && o->type != T3_INSTANCED_MESH)) return 0;
   t3_mesh *m = (t3_mesh *)o;
   if (!m->geometry) return 0;
@@ -374,201 +355,152 @@ static int l_t3_mesh_bounding_box(lua_State *L) {
   lua_pushnumber(L, b->max.x), lua_pushnumber(L, b->max.y), lua_pushnumber(L, b->max.z);
   return 6;
 }
+/* cw.t3_instanced_mesh_count(o) -> integer: how many instances an instanced mesh draws (0 for anything else) */
 static int l_t3_instanced_mesh_count(lua_State *L) {
-  t3_object *o = lua_touserdata(L, 1);
+  t3_object *o = cwl_to_ptr(L, 1);
   t3_instanced_mesh *im = (t3_instanced_mesh *)o;
   lua_pushinteger(L, o && o->type == T3_INSTANCED_MESH && im->instance_matrix ? im->count : 0);
   return 1;
 }
+/* cw.t3_cube_texture_new(size, faces) -> pointer: faces is an array of six strings of size x size RGBA8 bytes
+ * (px, nx, py, ny, pz, nz) */
+static int l_t3_cube_texture_new(lua_State *L) {
+  int size = (int)luaL_checkinteger(L, 1);
+  const uint8_t *faces[6];
+  luaL_checktype(L, 2, LUA_TTABLE);
+  for (int i = 0; i < 6; i++) {
+    size_t len = 0;
+    lua_rawgeti(L, 2, i + 1);
+    faces[i] = (const uint8_t *)luaL_checklstring(L, -1, &len);
+    if (len < (size_t)size * (size_t)size * 4) return luaL_error(L, "face %d holds %d bytes, a %dx%d RGBA8 face needs %d", i + 1, (int)len, size, size, size * size * 4);
+  }
+  cwl_push_ptr(L, t3_cube_texture_new(size, faces));
+  return 1;
+}
+/* cw.t3_gltf_parse(bytes) -> pointer: a self-contained .glb (or a .gltf with no external files) from memory */
+static int l_t3_gltf_parse(lua_State *L) {
+  size_t len = 0;
+  const char *data = luaL_checklstring(L, 1, &len);
+  cwl_push_ptr(L, t3_gltf_parse(data, len, NULL, NULL));
+  return 1;
+}
 
-/* ── resources and animation ────────────────────────────────────────── */
+/* ── resources and animation: the fields of cw_gltf a game reads ───── */
 
-static int l_res_load(lua_State *L) { push_handle(L, cw_res_load(luaL_checkstring(L, 1), (cw_res_type)luaL_checkinteger(L, 2))); return 1; }
-static int l_gltf_instantiate(lua_State *L) { push_ptr(L, cw_gltf_instantiate(HANDLE(cw_res, L, 1))); return 1; }
-/* res_gltf(res): the fields of cw_gltf a game reads: animation_count, or nil when it did not load */
+/* cw.res_gltf_animation_count(res) -> integer: how many animations a loaded glTF resource has; nothing when it did
+ * not load */
 static int l_res_gltf_animation_count(lua_State *L) {
   const cw_gltf *g = cw_res_gltf(HANDLE(cw_res, L, 1));
   if (!g || !g->gltf) return 0;
   lua_pushinteger(L, g->gltf->animation_count);
   return 1;
 }
-/* res_gltf_animation(res, index): the clip (a pointer) and its name */
+/* cw.res_gltf_animation(res, index) -> pointer, string: the clip (for cw.anim_from_t3_clip) and its name; index from 0 */
 static int l_res_gltf_animation(lua_State *L) {
   const cw_gltf *g = cw_res_gltf(HANDLE(cw_res, L, 1));
   int i = (int)luaL_checkinteger(L, 2);
   if (!g || !g->gltf || i < 0 || i >= g->gltf->animation_count) return 0;
-  push_ptr(L, g->gltf->animations[i]);
+  cwl_push_ptr(L, g->gltf->animations[i]);
   lua_pushstring(L, g->gltf->animations[i]->name);
   return 2;
 }
-static int l_anim_from_t3_clip(lua_State *L) { push_handle(L, cw_anim_from_t3_clip(lua_touserdata(L, 1), luaL_checkstring(L, 2))); return 1; }
-static int l_anim_set_stored(lua_State *L) { cw_anim_set_stored(HANDLE(cw_anim, L, 1), lua_toboolean(L, 2)); return 0; }
-static int l_anim_release(lua_State *L) { cw_anim_release(HANDLE(cw_anim, L, 1)); return 0; }
-static int l_anim_player_add(lua_State *L) { cw_anim_player_add(to_node(L, 1), luaL_checkstring(L, 2), HANDLE(cw_anim, L, 3)); return 0; }
-static int l_anim_player_play(lua_State *L) { cw_anim_player_play(to_node(L, 1), luaL_checkstring(L, 2), optf(L, 3, 0)); return 0; }
-
-/* ── input ──────────────────────────────────────────────────────────── */
-
-static int l_project_load_input(lua_State *L) { lua_pushinteger(L, cw_project_load_input()); return 1; }
-static int l_action_find(lua_State *L) { lua_pushinteger(L, cw_action_find(luaL_checkstring(L, 1))); return 1; }
-static int l_action_just_pressed(lua_State *L) { lua_pushboolean(L, cw_action_just_pressed((int)luaL_checkinteger(L, 1), (cw_action)luaL_checkinteger(L, 2))); return 1; }
-static int l_input_axis(lua_State *L) {
-  lua_pushnumber(L, cw_input_axis((int)luaL_checkinteger(L, 1), (cw_action)luaL_checkinteger(L, 2), (cw_action)luaL_checkinteger(L, 3)));
-  return 1;
-}
-static int l_input_rumble(lua_State *L) { cw_input_rumble((int)luaL_checkinteger(L, 1), argf(L, 2), argf(L, 3), (int)luaL_checkinteger(L, 4)); return 0; }
 
 /* ── audio ──────────────────────────────────────────────────────────── */
 
-/* sound_from_pcm(samples, frames, channels, sample_rate): samples is an array of numbers */
-static int l_sound_from_pcm(lua_State *L) {
-  luaL_checktype(L, 1, LUA_TTABLE);
-  int frames = (int)luaL_checkinteger(L, 2), channels = (int)luaL_optinteger(L, 3, 1), rate = (int)luaL_optinteger(L, 4, 48000);
-  size_t n = (size_t)frames * (size_t)channels;
-  float *pcm = malloc(n * sizeof(float) + 4);
-  for (size_t i = 0; i < n; i++) pcm[i] = (float)aitem(L, 1, (int)i + 1, 0);
-  push_handle(L, cw_sound_from_pcm(pcm, frames, channels, rate, NULL));
-  free(pcm);
+/* cw.audio_render(frames) -> {number...}: offline mode only: mixes that many stereo frames and returns them
+ * interleaved (two numbers a frame) */
+static int l_audio_render(lua_State *L) {
+  int frames = (int)luaL_checkinteger(L, 1);
+  if (frames < 0 || frames > 1 << 20) return luaL_argerror(L, 1, "0 to 1048576 frames");
+  float *out = lua_newuserdatauv(L, sizeof(float) * 2 * (size_t)frames + 8, 0);
+  cw_audio_render(out, frames);
+  lua_createtable(L, frames * 2, 0);
+  for (int i = 0; i < frames * 2; i++) {
+    lua_pushnumber(L, out[i]);
+    lua_rawseti(L, -2, i + 1);
+  }
   return 1;
 }
-/* audio_play(sound [, desc]): desc is a table of cw_play_desc's fields (bus, loop, volume, pitch, fade_in) */
-static int l_audio_play(lua_State *L) {
-  cw_play_desc d = { 0 };
-  const TValue *v;
-  if ((v = fld(L, 2, k_bus))) d.bus = (cw_bus)fnum(v, 0);
-  d.loop = fbool(fld(L, 2, k_loop));
-  if ((v = fld(L, 2, k_volume))) d.volume = (float)fnum(v, 0);
-  if ((v = fld(L, 2, k_pitch))) d.pitch = (float)fnum(v, 0);
-  if ((v = fld(L, 2, k_fade_in))) d.fade_in = (float)fnum(v, 0);
-  push_handle(L, cw_audio_play(HANDLE(cw_sound, L, 1), &d));
-  return 1;
+
+/* ── navigation ─────────────────────────────────────────────────────── */
+
+static int take_path(lua_State *L, bool with_links) {
+  cw_navmesh nm = HANDLE(cw_navmesh, L, 1);
+  uint32_t ticket = (uint32_t)luaL_checkinteger(L, 2);
+  int max = (int)luaL_optinteger(L, 3, 256), count = 0;
+  if (max < 0 || max > 65536) return luaL_argerror(L, 3, "0 to 65536");
+  t3_vec3 *pts = lua_newuserdatauv(L, (sizeof(t3_vec3) + sizeof(uint32_t)) * (size_t)(max + 1), 0);
+  uint32_t *links = (uint32_t *)(pts + max + 1);
+  cw_nav_path_status st = with_links ? cw_nav_take_path_links(nm, ticket, pts, links, max, &count) : cw_nav_take_path(nm, ticket, pts, max, &count);
+  lua_pushinteger(L, st);
+  if (count > max) count = max;
+  lua_createtable(L, count * 3, 0);
+  for (int i = 0; i < count; i++) {
+    lua_pushnumber(L, pts[i].x), lua_rawseti(L, -2, i * 3 + 1);
+    lua_pushnumber(L, pts[i].y), lua_rawseti(L, -2, i * 3 + 2);
+    lua_pushnumber(L, pts[i].z), lua_rawseti(L, -2, i * 3 + 3);
+  }
+  if (!with_links) return 2;
+  lua_createtable(L, count, 0);
+  for (int i = 0; i < count; i++) lua_pushinteger(L, links[i]), lua_rawseti(L, -2, i + 1);
+  return 3;
 }
-static int l_voice_is_playing(lua_State *L) { lua_pushboolean(L, cw_voice_is_playing(HANDLE(cw_voice, L, 1))); return 1; }
-static int l_voice_stop(lua_State *L) { cw_voice_stop(HANDLE(cw_voice, L, 1), optf(L, 2, 0)); return 0; }
+/* cw.nav_take_path(navmesh, ticket [, max]) -> status, {x1, y1, z1, x2, ...}: a queued request's status
+ * (cw.NAV_PATH_*) and, once answered, its waypoints lying flat (at most max, 256 when left out) */
+static int l_nav_take_path(lua_State *L) { return take_path(L, false); }
+/* cw.nav_take_path_links(navmesh, ticket [, max]) -> status, {x1, y1, z1, ...}, {link...}: cw.nav_take_path with each
+ * waypoint's link id */
+static int l_nav_take_path_links(lua_State *L) { return take_path(L, true); }
 
 /* ── quality ────────────────────────────────────────────────────────── */
 
-static int ref_quality = LUA_NOREF;
-static void quality_changed(cw_quality q, void *user) {
-  (void)user;
-  if (ref_quality == LUA_NOREF) return;
-  lua_rawgeti(cwl_L, LUA_REGISTRYINDEX, ref_quality);
-  lua_pushinteger(cwl_L, (lua_Integer)q);
-  cwl_call(1, 0, "quality_on_change");
-}
-static int l_quality_auto(lua_State *L) { cw_quality_auto(lua_toboolean(L, 1), optf(L, 2, 0)); return 0; }
-static int l_quality_auto_measure(lua_State *L) { cw_quality_auto_measure(lua_toboolean(L, 1)); return 0; }
-static int l_quality_get(lua_State *L) { lua_pushinteger(L, (lua_Integer)cw_quality_get()); return 1; }
-static int l_gfx_get(lua_State *L) { lua_pushinteger(L, cw_gfx_get((int)luaL_checkinteger(L, 1))); return 1; }
-/* quality_lever_add(name, {values...}, {very_low =, low =, medium =, high =, ultra =}) -> the lever */
+/* cw.quality_lever_add(name, values, presets) -> integer: a game's own render setting: its name, its values' labels
+ * (an array of strings, cheapest first) and the value each preset picks ({very_low =, low =, medium =, high =,
+ * ultra =}); returns its setting id for cw.gfx_get, -1 when full. The engine keeps the strings. */
 static int l_quality_lever_add(lua_State *L) {
-  const char *name = strdup(luaL_checkstring(L, 1)); /* the engine keeps the pointers */
+  const char *name = cw_intern(luaL_checkstring(L, 1)); /* the engine keeps the pointers */
   int n = (int)luaL_len(L, 2);
-  const char **values = calloc((size_t)n + 1, sizeof *values);
+  const char **values = calloc((size_t)n + 1, sizeof *values); /* kept for the program's life, as the engine asks */
   for (int i = 0; i < n; i++) {
     lua_rawgeti(L, 2, i + 1);
-    values[i] = strdup(luaL_checkstring(L, -1));
+    values[i] = cw_intern(luaL_checkstring(L, -1));
     lua_pop(L, 1);
   }
-  cw_quality_lever_presets p = { (uint8_t)fnum(fld(L, 3, k_very_low), 0), (uint8_t)fnum(fld(L, 3, k_low), 0), (uint8_t)fnum(fld(L, 3, k_medium), 0),
-                                 (uint8_t)fnum(fld(L, 3, k_high), 0), (uint8_t)fnum(fld(L, 3, k_ultra), 0) };
+  cw_quality_lever_presets p;
+  cwl_struct_arg(L, 3, &p, sizeof p, (cwl_rd_fn)cwl_rd_cw_quality_lever_presets);
   lua_pushinteger(L, cw_quality_lever_add(name, values, n, p));
   return 1;
-}
-static int l_quality_on_change(lua_State *L) {
-  luaL_unref(L, LUA_REGISTRYINDEX, ref_quality);
-  ref_quality = LUA_NOREF;
-  if (lua_isfunction(L, 1)) {
-    lua_pushvalue(L, 1);
-    ref_quality = luaL_ref(L, LUA_REGISTRYINDEX);
-  }
-  cw_quality_on_change(ref_quality == LUA_NOREF ? NULL : quality_changed, NULL);
-  return 0;
 }
 
 /* ── the shell ──────────────────────────────────────────────────────── */
 
-static int ref_start = LUA_NOREF, ref_sound = LUA_NOREF, ref_screen = LUA_NOREF, ref_quit = LUA_NOREF;
 static size_t game_save_size;
-static void shell_start(int players, void *user) {
-  (void)user;
-  lua_rawgeti(cwl_L, LUA_REGISTRYINDEX, ref_start);
-  lua_pushinteger(cwl_L, players);
-  cwl_call(1, 0, "shell start");
-}
-static void shell_quit(void *user) {
-  (void)user;
-  lua_rawgeti(cwl_L, LUA_REGISTRYINDEX, ref_quit);
-  cwl_call(0, 0, "shell quit");
-}
-static void shell_sound(cw_shell_sound s, void *user) {
-  (void)user;
-  lua_rawgeti(cwl_L, LUA_REGISTRYINDEX, ref_sound);
-  lua_pushinteger(cwl_L, s);
-  cwl_call(1, 0, "shell sound");
-}
-static void shell_screen(cw_shell_screen from, cw_shell_screen to, void *user) {
-  (void)user;
-  lua_rawgeti(cwl_L, LUA_REGISTRYINDEX, ref_screen);
-  lua_pushinteger(cwl_L, from);
-  lua_pushinteger(cwl_L, to);
-  cwl_call(2, 0, "shell screen_changed");
-}
-static int field_ref(lua_State *L, int idx, const char *k) {
-  if (lua_getfield(L, idx, k) != LUA_TFUNCTION) {
-    lua_pop(L, 1);
-    return LUA_NOREF;
-  }
-  return luaL_ref(L, LUA_REGISTRYINDEX);
-}
-static const char *field_str(lua_State *L, int idx, TString *k) {
-  const TValue *v = fld(L, idx, k);
-  return v && ttisstring(v) ? strdup(getstr(tsvalue(v))) : NULL; /* the shell keeps the pointer */
-}
-/* shell_init{ title =, subtitle =, max_players =, shared_screen =, game_save_size =, game_save_version =,
- *             start = function(players), quit = function(), sound = function(s), screen_changed = function(from, to) } */
+/* cw.shell_init(desc): desc is a table of cw_shell_desc's fields; its callbacks (start, quit, sound, screen_changed,
+ * pause_item, ...) are Lua functions in the same table */
 static int l_shell_init(lua_State *L) {
-  luaL_checktype(L, 1, LUA_TTABLE);
-  cw_shell_desc d = { 0 };
-  d.title = field_str(L, 1, k_title);
-  d.subtitle = field_str(L, 1, k_subtitle);
-  d.max_players = (int)fnum(fld(L, 1, k_max_players), 1);
-  d.shared_screen = fbool(fld(L, 1, k_shared_screen));
-  d.game_save_size = game_save_size = (size_t)fnum(fld(L, 1, k_game_save_size), 0);
-  d.game_save_version = (uint16_t)fnum(fld(L, 1, k_game_save_version), 0);
-  if ((ref_start = field_ref(L, 1, "start")) != LUA_NOREF) d.start = shell_start;
-  if ((ref_quit = field_ref(L, 1, "quit")) != LUA_NOREF) d.quit = shell_quit;
-  if ((ref_sound = field_ref(L, 1, "sound")) != LUA_NOREF) d.sound = shell_sound;
-  if ((ref_screen = field_ref(L, 1, "screen_changed")) != LUA_NOREF) d.screen_changed = shell_screen;
+  cw_shell_desc d;
+  cwl_struct_arg(L, 1, &d, sizeof d, (cwl_rd_fn)cwl_rd_cw_shell_desc);
+  game_save_size = d.game_save_size;
   cw_shell_init(&d);
   return 0;
 }
-static int l_shell_update(lua_State *L) { lua_pushboolean(L, cw_shell_update()); return 1; }
-static int l_shell_draw(lua_State *L) { (void)L; cw_shell_draw(); return 0; }
-static int l_shell_hud_shown(lua_State *L) { lua_pushboolean(L, cw_shell_hud_shown()); return 1; }
-static int l_shell_start(lua_State *L) { cw_shell_start((int)luaL_checkinteger(L, 1)); return 0; }
-static int l_shell_sfx_bus(lua_State *L) { lua_pushinteger(L, cw_shell_sfx_bus()); return 1; }
-static int l_shell_music_bus(lua_State *L) { lua_pushinteger(L, cw_shell_music_bus()); return 1; }
-static int l_shell_save_commit(lua_State *L) { (void)L; cw_shell_save_commit(); return 0; }
-/* shell_split(cameras): one view per camera node in the array (the default pipeline) */
+/* cw.shell_split(pipeline, cameras) -> integer: one view per camera node in the array (nil pipeline: the default
+ * one); returns the number of views */
 static int l_shell_split(lua_State *L) {
   cw_node cams[CW_SHELL_MAX_SEATS] = { 0 };
-  int n = (int)luaL_len(L, 1);
+  int at = lua_istable(L, 1) ? 1 : 2; /* shell_split(cameras) is accepted too */
+  luaL_checktype(L, at, LUA_TTABLE);
+  int n = (int)luaL_len(L, at);
   for (int i = 0; i < n && i < CW_SHELL_MAX_SEATS; i++) {
-    lua_rawgeti(L, 1, i + 1);
-    cams[i] = to_node(L, -1);
+    lua_rawgeti(L, at, i + 1);
+    cams[i] = cwl_node_arg(L, -1);
     lua_pop(L, 1);
   }
-  lua_pushinteger(L, cw_shell_split(NULL, cams));
+  lua_pushinteger(L, cw_shell_split(at == 2 ? cwl_to_ptr(L, 1) : NULL, cams));
   return 1;
 }
-static int l_shell_player_rect(lua_State *L) {
-  cw_rect r = cw_shell_player_rect((int)luaL_checkinteger(L, 1));
-  lua_pushnumber(L, r.x), lua_pushnumber(L, r.y), lua_pushnumber(L, r.w), lua_pushnumber(L, r.h);
-  return 4;
-}
-/* The game's save data (cw_shell_game_save) as 32-bit integers: shell_game_save_i32(index [, value]) reads slot
- * `index` (from 0), and writes it first when a value is given. game_save_size is in bytes (4 a slot). */
+/* cw.shell_game_save_i32(index [, value]) -> integer: the game's save data (cw_shell_game_save) as 32-bit integers:
+ * reads slot `index` (from 0), writing it first when a value is given. game_save_size is in bytes (4 a slot). */
 static int l_shell_game_save_i32(lua_State *L) {
   int32_t *p = cw_shell_game_save();
   lua_Integer i = luaL_checkinteger(L, 1);
@@ -578,74 +510,49 @@ static int l_shell_game_save_i32(lua_State *L) {
   return 1;
 }
 
-/* ── 2D drawing ─────────────────────────────────────────────────────── */
+/* ── saves ──────────────────────────────────────────────────────────── */
 
-static cw_text_style to_style(lua_State *L, int idx) {
-  cw_text_style st = { 0 };
-  const TValue *v;
-  st.size = (float)fnum(fld(L, idx, k_size), 0);
-  st.outline_width = (float)fnum(fld(L, idx, k_outline_width), 0);
-  if ((v = fld(L, idx, k_wrap_width))) st.wrap_width = (float)fnum(v, 0);
-  if ((v = fld(L, idx, k_align))) st.align = (cw_text_align)fnum(v, 0);
-  st.fixed_size = fbool(fld(L, idx, k_fixed_size));
-  st.own_backdrop = fbool(fld(L, idx, k_own_backdrop));
-  if ((v = fld(L, idx, k_r))) st.color = (cw_color){ (float)fnum(v, 0), (float)fnum(fld(L, idx, k_g), 0), (float)fnum(fld(L, idx, k_b), 0), (float)fnum(fld(L, idx, k_a), 1) };
-  return st;
+/* cw.save_open(store, size) -> boolean: binds a store (cw.new("cw_save_store")) to a zeroed block of `size` bytes
+ * that lives as long as the program */
+static int l_save_open(lua_State *L) {
+  cw_save_store *st = cwl_to_ptr(L, 1);
+  size_t size = (size_t)luaL_checkinteger(L, 2);
+  if (!st) return luaL_argerror(L, 1, "a cw_save_store");
+  lua_pushboolean(L, cw_save_open(st, calloc(1, size ? size : 1), size, NULL, NULL));
+  return 1;
 }
-static int l_ui_font_sans(lua_State *L) { push_handle(L, cw_ui_font_sans()); return 1; }
-static int l_r2d_begin(lua_State *L) { (void)L; cw_r2d_begin(NULL); return 0; }
-static int l_r2d_end(lua_State *L) { (void)L; cw_r2d_end(); return 0; }
-static int l_r2d_canvas_size(lua_State *L) {
-  cw_vec2 s = cw_r2d_canvas_size();
-  lua_pushnumber(L, s.x), lua_pushnumber(L, s.y);
+/* cw.save_read(store, slot, version, size) -> result, string: a slot's bytes (always `size` of them) and how the read
+ * went (cw.SAVE_*); an older version is discarded (no migration hook from Lua) */
+static int l_save_read(lua_State *L) {
+  cw_save_store *st = cwl_to_ptr(L, 1);
+  const char *slot = luaL_checkstring(L, 2);
+  uint16_t version = (uint16_t)luaL_checkinteger(L, 3);
+  size_t size = (size_t)luaL_checkinteger(L, 4);
+  if (size > 1 << 24) return luaL_argerror(L, 4, "at most 16 MB");
+  void *out = lua_newuserdatauv(L, size ? size : 1, 0);
+  memset(out, 0, size);
+  lua_pushinteger(L, cw_save_read(st, slot, version, out, size, NULL, NULL));
+  lua_pushlstring(L, out, size);
   return 2;
 }
-/* r2d_circle(cx, cy, radius, segments, r, g, b, a) */
-static int l_r2d_circle(lua_State *L) { cw_r2d_circle(cw_v2(argf(L, 1), argf(L, 2)), argf(L, 3), (int)luaL_checkinteger(L, 4), argcolor(L, 5)); return 0; }
-/* r2d_rect(x, y, w, h, r, g, b, a) */
-static int l_r2d_rect(lua_State *L) { cw_r2d_rect((cw_rect){ argf(L, 1), argf(L, 2), argf(L, 3), argf(L, 4) }, argcolor(L, 5)); return 0; }
-/* r2d_round_rect(x, y, w, h, radius, segments, r, g, b, a) */
-static int l_r2d_round_rect(lua_State *L) {
-  cw_r2d_round_rect((cw_rect){ argf(L, 1), argf(L, 2), argf(L, 3), argf(L, 4) }, argf(L, 5), (int)luaL_checkinteger(L, 6), argcolor(L, 7));
-  return 0;
-}
-/* r2d_polygon(r, g, b, a, x1, y1, x2, y2, ...): the colour first, then the points */
-static int l_r2d_polygon(lua_State *L) {
-  cw_vec2 pts[32];
-  int n = (lua_gettop(L) - 4) / 2;
-  if (n > 32) n = 32;
-  for (int i = 0; i < n; i++) pts[i] = cw_v2(argf(L, 5 + i * 2), argf(L, 6 + i * 2));
-  cw_r2d_polygon(pts, n, argcolor(L, 1));
-  return 0;
-}
-/* font_measure(font, text, style) -> width, height, lines */
-static int l_font_measure(lua_State *L) {
-  cw_text_style st = to_style(L, 3);
-  cw_text_metrics m = cw_font_measure(HANDLE(cw_font, L, 1), luaL_checkstring(L, 2), &st);
-  lua_pushnumber(L, m.width), lua_pushnumber(L, m.height), lua_pushinteger(L, m.lines);
-  return 3;
-}
-/* r2d_text(font, text, x, y, style) -> width, height */
-static int l_r2d_text(lua_State *L) {
-  cw_text_style st = to_style(L, 5);
-  cw_text_metrics m = cw_r2d_text(HANDLE(cw_font, L, 1), luaL_checkstring(L, 2), cw_v2(argf(L, 3), argf(L, 4)), &st);
-  lua_pushnumber(L, m.width), lua_pushnumber(L, m.height);
-  return 2;
-}
-/* prompt_text(font, text, player, x, y, size, align [, r, g, b, a]) -> width, height */
-static int l_prompt_text(lua_State *L) {
-  cw_vec2 s = cw_prompt_text(HANDLE(cw_font, L, 1), luaL_checkstring(L, 2), (int)luaL_checkinteger(L, 3), cw_v2(argf(L, 4), argf(L, 5)), argf(L, 6),
-                             argcolor(L, 8), (cw_text_align)luaL_optinteger(L, 7, CW_ALIGN_LEFT));
-  lua_pushnumber(L, s.x), lua_pushnumber(L, s.y);
-  return 2;
+/* cw.story_save(story) -> string: the story's save (flags, stats, lines said, the last save point) as bytes for
+ * cw.story_load */
+static int l_story_save(lua_State *L) {
+  const cw_story *st = cwl_to_ptr(L, 1);
+  size_t need = cw_story_save(st, NULL, 0);
+  void *buf = lua_newuserdatauv(L, need ? need : 1, 0);
+  size_t n = cw_story_save(st, buf, need);
+  lua_pushlstring(L, buf, n < need ? n : need);
+  return 1;
 }
 
 /* ── debug fields and commands ──────────────────────────────────────── */
 
 typedef struct cell { cw_debug_type type; uint32_t count; void *p; } cell;
-/* debug_field(name, type, count): a cell of `count` values the debug channel reads; type is "i32", "u32", "f32" or "f64" */
+/* cw.debug_field(name [, type, count]) -> cell: a named value the debug channel reads: `count` numbers of type "i32"
+ * (the default), "u32", "f32" or "f64". The engine reads C memory, so Lua writes it through cw.debug_set. */
 static int l_debug_field(lua_State *L) {
-  const char *name = strdup(luaL_checkstring(L, 1)), *t = luaL_optstring(L, 2, "i32");
+  const char *name = cw_intern(luaL_checkstring(L, 1)), *t = luaL_optstring(L, 2, "i32");
   uint32_t count = (uint32_t)luaL_optinteger(L, 3, 1);
   cell *c = lua_newuserdatauv(L, sizeof *c, 0);
   c->type = !strcmp(t, "f32") ? CW_DBG_F32 : !strcmp(t, "f64") ? CW_DBG_F64 : !strcmp(t, "u32") ? CW_DBG_U32 : CW_DBG_I32;
@@ -656,7 +563,7 @@ static int l_debug_field(lua_State *L) {
   luaL_ref(L, LUA_REGISTRYINDEX);
   return 1;
 }
-/* debug_set(cell, value [, index]) */
+/* cw.debug_set(cell, value [, index]): writes a cell made by cw.debug_field (index from 0) */
 static int l_debug_set(lua_State *L) {
   cell *c = lua_touserdata(L, 1);
   uint32_t i = (uint32_t)luaL_optinteger(L, 3, 0);
@@ -682,7 +589,8 @@ static void command_call(int argc, const char **argv, cw_reply *r) {
   else cw_reply_error(r, "%s", lua_isstring(L, -1) ? lua_tostring(L, -1) : "no reply");
   lua_pop(L, 2);
 }
-/* debug_command(name, usage, fn) */
+/* cw.debug_command(name, usage, fn): a debug command: fn(arg1, arg2, ...) gets the words after the name as strings and
+ * returns the reply as JSON text, or nil and an error message */
 static int l_debug_command(lua_State *L) {
   const char *name = luaL_checkstring(L, 1), *usage = luaL_checkstring(L, 2);
   luaL_checktype(L, 3, LUA_TFUNCTION);
@@ -691,42 +599,168 @@ static int l_debug_command(lua_State *L) {
   lua_pop(L, 1);
   lua_pushvalue(L, 3);
   lua_setfield(L, -2, name);
-  if (!known) cw_debug_command(strdup(name), strdup(usage), command_call);
+  if (!known) cw_debug_command(cw_intern(name), cw_intern(usage), command_call);
   return 0;
 }
 
+/* cw.error(message): logs at error level (the engine's cw_error) */
 static int l_error(lua_State *L) { cw_error("%s", luaL_checkstring(L, 1)); return 0; }
+/* cw.warn(message): logs at warning level (the engine's cw_warn) */
+static int l_warn(lua_State *L) { cw_warn("%s", luaL_checkstring(L, 1)); return 0; }
+/* cw.info(message): logs at info level (the engine's cw_info) */
 static int l_info(lua_State *L) { cw_info("%s", luaL_checkstring(L, 1)); return 0; }
-/* seconds on the monotonic clock (for timing code: never feed it to the simulation) */
-static int l_time(lua_State *L) { lua_pushnumber(L, (double)cw_profile_now_ns() * 1e-9); return 1; }
-/* a call that does nothing: what crossing from Lua into C and back costs (the benchmarks time it) */
+/* cw.clock() -> number: seconds on the monotonic clock, for timing code (cw.time is the engine's frame time, which
+ * stands still inside a frame; never feed this one to the simulation) */
+static int l_clock(lua_State *L) { lua_pushnumber(L, (double)cw_profile_now_ns() * 1e-9); return 1; }
+/* cw.nop(): does nothing: what crossing from Lua into C and back costs (the benchmarks time it) */
 static int l_nop(lua_State *L) { (void)L; return 0; }
+
+/* ── C structs from Lua: cw.new, cw.get, cw.set, cw.read, cw.write ──── */
+
+static int ref_structs = LUA_NOREF, ref_keys = LUA_NOREF; /* C type name -> index in cwl_structs; field name -> key index */
+static const cwl_struct_info *struct_arg(lua_State *L, int idx) {
+  lua_rawgeti(L, LUA_REGISTRYINDEX, ref_structs);
+  lua_pushvalue(L, idx);
+  if (lua_rawget(L, -2) != LUA_TNUMBER) { luaL_error(L, "no C struct named %s", luaL_tolstring(L, idx, NULL)); return NULL; }
+  const cwl_struct_info *s = &cwl_structs[lua_tointeger(L, -1)];
+  lua_pop(L, 2);
+  return s;
+}
+static int key_arg(lua_State *L, int idx, const cwl_struct_info *s) {
+  lua_rawgeti(L, LUA_REGISTRYINDEX, ref_keys);
+  lua_pushvalue(L, idx);
+  if (lua_rawget(L, -2) != LUA_TNUMBER) return luaL_error(L, "%s has no field %s", s->name, luaL_tolstring(L, idx, NULL));
+  int k = (int)lua_tointeger(L, -1);
+  lua_pop(L, 2);
+  return k;
+}
+/* cw.new(type [, count]) -> struct: a zeroed C struct of that type (count of them in a row, 1 when left out), owned by
+ * Lua: pass it where a call takes a pointer to one (cw.rng_seed(cw.new("cw_rng"), 7)) */
+static int l_new(lua_State *L) {
+  const cwl_struct_info *s = struct_arg(L, 1);
+  lua_Integer n = luaL_optinteger(L, 2, 1);
+  if (n < 1 || n > 1 << 20) return luaL_argerror(L, 2, "1 to 1048576");
+  void *p = lua_newuserdatauv(L, s->size * (size_t)n, 0);
+  memset(p, 0, s->size * (size_t)n);
+  luaL_setmetatable(L, STRUCT_MT);
+  return 1;
+}
+/* cw.at(pointer, type, index) -> pointer: the index-th struct (from 0) of an array of them (a cw.new with a count, or
+ * an array the engine gave); valid as long as the array is */
+static int l_at(lua_State *L) {
+  char *p = cwl_to_ptr(L, 1);
+  const cwl_struct_info *s = struct_arg(L, 2);
+  cwl_push_ptr(L, p ? p + s->size * (size_t)luaL_checkinteger(L, 3) : NULL);
+  return 1;
+}
+/* cw.get(pointer, type, field) -> value: one field of a C struct by name (a vector as a table {x =, y =, z =}, a nested
+ * struct as a table, a pointer as light userdata) */
+static int l_get(lua_State *L) {
+  const void *p = cwl_to_ptr(L, 1);
+  const cwl_struct_info *s = struct_arg(L, 2);
+  int k = key_arg(L, 3, s);
+  if (!p) return luaL_argerror(L, 1, "a pointer");
+  if (!s->get(L, p, k)) return luaL_error(L, "%s has no field %s that Lua can read", s->name, lua_tostring(L, 3));
+  return 1;
+}
+/* cw.set(pointer, type, field, value): writes one field of a C struct by name (a vector from a table {x =, y =, z =} or
+ * {x, y, z}) */
+static int l_set(lua_State *L) {
+  void *p = cwl_to_ptr(L, 1);
+  const cwl_struct_info *s = struct_arg(L, 2);
+  int k = key_arg(L, 3, s);
+  luaL_checkany(L, 4);
+  if (!p) return luaL_argerror(L, 1, "a pointer");
+  if (!s->set(L, p, k, s2v(L->ci->func.p + 4))) return luaL_error(L, "%s has no field %s that Lua can write", s->name, lua_tostring(L, 3));
+  return 0;
+}
+/* cw.read(pointer, type) -> table: every field of a C struct that Lua can read, as a new table */
+static int l_read(lua_State *L) {
+  const void *p = cwl_to_ptr(L, 1);
+  const cwl_struct_info *s = struct_arg(L, 2);
+  if (!p) return luaL_argerror(L, 1, "a pointer");
+  s->wr(L, p);
+  return 1;
+}
+/* cw.write(pointer, type, table): writes the fields the table has into a C struct (the others keep their values) */
+static int l_write(lua_State *L) {
+  void *p = cwl_to_ptr(L, 1);
+  const cwl_struct_info *s = struct_arg(L, 2);
+  luaL_checktype(L, 3, LUA_TTABLE);
+  if (!p) return luaL_argerror(L, 1, "a pointer");
+  s->rd(L, hvalue(s2v(L->ci->func.p + 3)), p);
+  return 0;
+}
+/* cw.sizeof(type) -> integer: the size in bytes of a C struct */
+static int l_sizeof(lua_State *L) { lua_pushinteger(L, (lua_Integer)struct_arg(L, 1)->size); return 1; }
+/* cw.peek(pointer, kind, index) -> number: one number of a C array the engine gave: kind is "f32", "f64", "i8", "u8",
+ * "i16", "u16", "i32", "u32" or "ptr"; index counts items from 0. Nothing checks the bounds: the count comes from the
+ * call that gave the pointer. */
+static int l_peek(lua_State *L) {
+  const char *p = cwl_to_ptr(L, 1);
+  const char *k = luaL_checkstring(L, 2);
+  lua_Integer i = luaL_optinteger(L, 3, 0);
+  if (!p) return luaL_argerror(L, 1, "a pointer");
+  if (!strcmp(k, "f32")) lua_pushnumber(L, ((const float *)p)[i]);
+  else if (!strcmp(k, "f64")) lua_pushnumber(L, ((const double *)p)[i]);
+  else if (!strcmp(k, "u8")) lua_pushinteger(L, ((const uint8_t *)p)[i]);
+  else if (!strcmp(k, "i8")) lua_pushinteger(L, ((const int8_t *)p)[i]);
+  else if (!strcmp(k, "u16")) lua_pushinteger(L, ((const uint16_t *)p)[i]);
+  else if (!strcmp(k, "i16")) lua_pushinteger(L, ((const int16_t *)p)[i]);
+  else if (!strcmp(k, "u32")) lua_pushinteger(L, ((const uint32_t *)p)[i]);
+  else if (!strcmp(k, "i32")) lua_pushinteger(L, ((const int32_t *)p)[i]);
+  else if (!strcmp(k, "ptr")) cwl_push_ptr(L, ((void *const *)p)[i]);
+  else return luaL_argerror(L, 2, "f32, f64, i8, u8, i16, u16, i32, u32 or ptr");
+  return 1;
+}
+/* cw.bytes(pointer, length) -> string: a copy of `length` bytes at a pointer the engine gave */
+static int l_bytes(lua_State *L) {
+  const char *p = cwl_to_ptr(L, 1);
+  lua_Integer n = luaL_checkinteger(L, 2);
+  if (!p || n < 0) return 0;
+  lua_pushlstring(L, p, (size_t)n);
+  return 1;
+}
 
 /* ── the table ──────────────────────────────────────────────────────── */
 
-#define F(n) { #n, l_##n }
-static const luaL_Reg cw_funcs[] = {
-  F(scene_app_tree), F(tree_root), F(node_get), F(node_new), F(node_add_child), F(node_free), F(node_is), F(node_in_group), F(node_parent), F(node_child_count), F(node_child),
-  F(node_name), F(node_id), F(node_path), F(tree_group), F(node_set), F(node_set_float), F(node_set_vec3), F(node_set_color), F(node_get_prop),
-  F(node3d_position), F(node3d_set_position), F(node3d_object), F(character3d_move_and_slide), F(scene_app_change_scene), F(connect),
-  F(t3_object_add), F(t3_release), F(t3_object_update_matrix_world), F(t3_object_traverse), F(t3_object_get), F(t3_object_set),
-  F(t3_object_matrix_world), F(t3_mesh_bounding_box), F(t3_instanced_mesh_count), F(res_load), F(gltf_instantiate), F(res_gltf_animation_count),
-  F(res_gltf_animation), F(anim_from_t3_clip), F(anim_set_stored), F(anim_release), F(anim_player_add), F(anim_player_play),
-  F(project_load_input), F(action_find), F(action_just_pressed), F(input_axis), F(input_rumble), F(sound_from_pcm), F(audio_play),
-  F(voice_is_playing), F(voice_stop), F(quality_auto), F(quality_auto_measure), F(quality_get), F(gfx_get), F(quality_lever_add),
-  F(quality_on_change), F(shell_init), F(shell_update), F(shell_draw), F(shell_hud_shown), F(shell_start), F(shell_sfx_bus), F(shell_music_bus),
-  F(shell_save_commit), F(shell_split), F(shell_player_rect), F(shell_game_save_i32), F(ui_font_sans), F(r2d_begin), F(r2d_end),
-  F(r2d_canvas_size), F(r2d_circle), F(r2d_rect), F(r2d_round_rect), F(r2d_polygon), F(font_measure), F(r2d_text), F(prompt_text),
-  F(debug_field), F(debug_set), F(debug_command), F(error), F(info), F(time), F(nop), { NULL, NULL }
+#define H(n) { #n, l_##n }
+static const luaL_Reg cw_hand[] = {
+  /* engine calls bound by hand */
+  H(tree_group), H(node_get_prop), H(node_props), H(node_walk), H(connect), H(t3_object_traverse), H(t3_cube_texture_new), H(t3_gltf_parse),
+  H(audio_render), H(nav_take_path), H(nav_take_path_links), H(quality_lever_add), H(shell_init), H(shell_split), H(save_open),
+  H(save_read), H(story_save), H(debug_field), H(debug_command),
+  /* what Lua needs besides */
+  H(node_id), H(node_set_float), H(node_set_vec3), H(node_set_color), H(t3_object_get), H(t3_object_set), H(t3_object_matrix_world),
+  H(t3_mesh_bounding_box), H(t3_instanced_mesh_count), H(res_gltf_animation_count), H(res_gltf_animation), H(shell_game_save_i32),
+  H(debug_set), H(error), H(warn), H(info), H(clock), H(nop), H(new), H(at), H(get), H(set), H(read), H(write), H(sizeof), H(peek), H(bytes),
+  { NULL, NULL }
 };
 
-void cwl_push_node(lua_State *L, cw_node n) { push_node(L, n); }
-cw_node cwl_to_node(lua_State *L, int idx) { return to_node(L, idx); }
-
 int cwl_open_cw(lua_State *L) {
-  keys_init(L);
+  /* the keys struct fields are read with, interned once and kept alive */
+  static const char *const vnames[KCOUNT] = { "x", "y", "z", "w", "r", "g", "b", "a" };
+  lua_createtable(L, CWL_KEY_COUNT + KCOUNT, 0);
+  lua_createtable(L, 0, CWL_KEY_COUNT);
+  for (int i = 0; i < CWL_KEY_COUNT + KCOUNT; i++) {
+    lua_pushstring(L, i < CWL_KEY_COUNT ? cwl_key_names[i] : vnames[i - CWL_KEY_COUNT]);
+    if (i < CWL_KEY_COUNT) {
+      cwl_k[i] = tsvalue(s2v(L->top.p - 1));
+      lua_pushvalue(L, -1);
+      lua_pushinteger(L, i);
+      lua_rawset(L, -4); /* name -> key index (cw.get, cw.set) */
+    } else vk[i - CWL_KEY_COUNT] = tsvalue(s2v(L->top.p - 1));
+    lua_rawseti(L, -3, i + 1);
+  }
+  ref_keys = luaL_ref(L, LUA_REGISTRYINDEX);
+  lua_setfield(L, LUA_REGISTRYINDEX, "cwl.keys");
+  lua_createtable(L, 0, CWL_STRUCT_COUNT);
+  for (int i = 0; i < CWL_STRUCT_COUNT; i++) lua_pushinteger(L, i), lua_setfield(L, -2, cwl_structs[i].name);
+  ref_structs = luaL_ref(L, LUA_REGISTRYINDEX);
   lua_newtable(L);
   lua_setfield(L, LUA_REGISTRYINDEX, "cwl.commands");
+  lua_newtable(L);
+  ref_fns = luaL_ref(L, LUA_REGISTRYINDEX);
   lua_newtable(L); /* id -> node userdata; weak values: a node nothing holds is dropped */
   lua_newtable(L);
   lua_pushliteral(L, "v");
@@ -734,21 +768,17 @@ int cwl_open_cw(lua_State *L) {
   lua_setmetatable(L, -2);
   ref_nodes = luaL_ref(L, LUA_REGISTRYINDEX);
   luaL_newmetatable(L, NODE_MT);
+  cwl_node_mt = hvalue(s2v(L->top.p - 1));
   lua_pushcfunction(L, node_index), lua_setfield(L, -2, "__index");
   lua_pushcfunction(L, node_newindex), lua_setfield(L, -2, "__newindex");
   lua_pushcfunction(L, node_eq), lua_setfield(L, -2, "__eq");
   lua_pushcfunction(L, node_tostring), lua_setfield(L, -2, "__tostring");
   lua_pop(L, 1);
-  luaL_newlib(L, cw_funcs);
-#define C(name, v) (lua_pushinteger(L, (lua_Integer)(v)), lua_setfield(L, -2, name))
-  C("RES_GLTF", CW_RES_GLTF);
-  C("ALIGN_LEFT", CW_ALIGN_LEFT), C("ALIGN_CENTER", CW_ALIGN_CENTER), C("ALIGN_RIGHT", CW_ALIGN_RIGHT);
-  C("SHELL_TITLE", CW_SHELL_TITLE), C("SHELL_JOIN", CW_SHELL_JOIN), C("SHELL_PLAY", CW_SHELL_PLAY), C("SHELL_PAUSE", CW_SHELL_PAUSE);
-  C("SHELL_SETTINGS", CW_SHELL_SETTINGS);
-  C("SHELL_SND_MOVE", CW_SHELL_SND_MOVE), C("SHELL_SND_SELECT", CW_SHELL_SND_SELECT), C("SHELL_SND_BACK", CW_SHELL_SND_BACK);
-  C("SHELL_SND_JOIN", CW_SHELL_SND_JOIN), C("SHELL_SND_PAUSE", CW_SHELL_SND_PAUSE);
-  C("T3_MESH", T3_MESH), C("T3_INSTANCED_MESH", T3_INSTANCED_MESH), C("T3_SKINNED_MESH", T3_SKINNED_MESH);
-  C("QUALITY_VERY_LOW", CW_QUALITY_VERY_LOW), C("QUALITY_LOW", CW_QUALITY_LOW);
-#undef C
+  luaL_newmetatable(L, STRUCT_MT);
+  cwl_struct_mt = hvalue(s2v(L->top.p - 1));
+  lua_pop(L, 1);
+  lua_createtable(L, 0, 4096);
+  cwl_gen_open(L);
+  luaL_setfuncs(L, cw_hand, 0); /* after the generated ones: a hand-written name wins */
   return 1;
 }

@@ -492,6 +492,7 @@ end
 
 -- HUD lines are rebuilt only when their numbers change
 local lanterns_text, lanterns_n = "", -1
+local arrow_pts = { 0, 0, 0, 0, 0, 0, 0, 0 }
 local time_text, time_t, time_b = "", -1, -1
 
 local function hud(i, font, size)
@@ -507,16 +508,17 @@ local function hud(i, font, size)
     local cx, cy = rx + rw * 0.5, ry + size * 1.6
     local ax, ay, L = G.arrow[i * 2 - 1], -G.arrow[i * 2], size * 1.1 -- canvas y grows down
     cw.r2d_circle(cx, cy, L * 1.25, 32, 0, 0, 0, 0.45)
-    cw.r2d_polygon(1, 0.78, 0.35, 1,
-      cx + ax * L, cy + ay * L,
-      cx - ay * L * 0.55 - ax * L * 0.5, cy + ax * L * 0.55 - ay * L * 0.5,
-      cx, cy,
-      cx + ay * L * 0.55 - ax * L * 0.5, cy - ax * L * 0.55 - ay * L * 0.5)
+    local p = arrow_pts -- one table, filled in place: no garbage
+    p[1], p[2] = cx + ax * L, cy + ay * L
+    p[3], p[4] = cx - ay * L * 0.55 - ax * L * 0.5, cy + ax * L * 0.55 - ay * L * 0.5
+    p[5], p[6] = cx, cy
+    p[7], p[8] = cx + ay * L * 0.55 - ax * L * 0.5, cy - ax * L * 0.55 - ay * L * 0.5
+    cw.r2d_polygon(p, 1, 0.78, 0.35, 1)
     st_small.size, st_small.outline_width = size * 0.85, size * 0.07
     text_centered(font, G.goal < LANTERNS and "find the lantern" or "light the beacon", cx, cy + L * 1.4, st_small)
-    if G.jump_cue[i] ~= 0 then cw.prompt_text(font, "{jump} jump", i - 1, rx + rw * 0.5, ry + rh * 0.62, size * 1.1, cw.ALIGN_CENTER) end
+    if G.jump_cue[i] ~= 0 then cw.prompt_text(font, "{jump} jump", i - 1, rx + rw * 0.5, ry + rh * 0.62, size * 1.1, 0, 0, 0, 0, cw.ALIGN_CENTER) end
     if G.ticks < 60 * 12 then -- the controls, for the first seconds
-      cw.prompt_text(font, "{move_left|move_right|move_forward|move_back} move    {jump} jump", i - 1, rx + rw * 0.5, ry + rh - size * 2.0, size, cw.ALIGN_CENTER)
+      cw.prompt_text(font, "{move_left|move_right|move_forward|move_back} move    {jump} jump", i - 1, rx + rw * 0.5, ry + rh - size * 2.0, size, 0, 0, 0, 0, cw.ALIGN_CENTER)
     end
   else
     local px, py, pw, ph = rx + rw * 0.5 - size * 9, ry + rh * 0.58, size * 18, size * 6.2
@@ -530,7 +532,7 @@ local function hud(i, font, size)
     end
     st_plain.size = size
     text_centered(font, time_text, px + pw * 0.5, py + size * 2.8, st_plain)
-    cw.prompt_text(font, "{ui_accept} play again", i - 1, px + pw * 0.5, py + size * 4.4, size, cw.ALIGN_CENTER)
+    cw.prompt_text(font, "{ui_accept} play again", i - 1, px + pw * 0.5, py + size * 4.4, size, 0, 0, 0, 0, cw.ALIGN_CENTER)
   end
   if G.fade[i] ~= 0 or S.fl_respawn.strobe ~= 0 then -- the dip to dark after a fall, as its flash meter passed it
     cw.r2d_rect(rx, ry, rw, rh, 0, 0, 0, G.fade_drawn)

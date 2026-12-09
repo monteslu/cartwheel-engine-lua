@@ -1,5 +1,5 @@
 /* The binding benchmarks, in C: the loops of ../main.lua against the engine directly. The same debug requests
- * (bench <name> <iterations>, mode <idle|callbacks> <n>) and fields (bench.us_total, bench.ticks, bench.n). */
+ * (bench <name> <iterations>, bench_all <iterations> <rounds>, mode <idle|callbacks> <n>) and fields (bench.us_total, bench.ticks, bench.n). */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,9 +7,12 @@
 
 #include "cartwheel/core.h"
 #include "cartwheel/debug.h"
+#include "cartwheel/hex.h"
 #include "cartwheel/profile.h"
 #include "cartwheel/project.h"
+#include "cartwheel/render2d.h"
 #include "cartwheel/scene_file.h"
+#include "cartwheel/ui.h"
 
 #define MAX_NODES 4096
 static cw_node level, node, nodes[MAX_NODES];
@@ -56,6 +59,14 @@ static void run(const char *name, int n) {
   else if (!strcmp(name, "sugar_get")) for (int i = 0; i < n; i++) { cw_node_get_prop(node, "visible", &v); sink = v.b; }
   else if (!strcmp(name, "sugar_set")) for (int i = 0; i < n; i++) cw_node_set(node, "visible", cw_val_bool(true));
   else if (!strcmp(name, "node_get")) for (int i = 0; i < n; i++) sink = (double)cw_node_get(level, "N1").id;
+  else if (!strcmp(name, "struct")) {
+    static volatile cw_hex_layout lay = { .orientation = 0, .size = { 0.5f, 0.5f }, .origin = { 1, 2 } };
+    for (int i = 0; i < n; i++) { cw_hex_layout l = lay; sink = cw_hex_to_point(&l, (cw_axial){ 3, 4 }).x; }
+  } else if (!strcmp(name, "struct_out")) {
+    static volatile cw_text_style style = { .size = 24, .outline_width = 2, .color = { 1, 1, 1, 1 } };
+    cw_font font = cw_ui_font_sans();
+    for (int i = 0; i < n; i++) { cw_text_style st = style; sink = cw_font_measure(font, "", &st).width; }
+  }
   else if (!strcmp(name, "math")) {
     double x = 0, y = 0;
     for (int i = 1; i <= n; i++) {
@@ -81,6 +92,26 @@ static void cmd_bench(int argc, const char **argv, cw_reply *r) {
   cw_reply_printf(r, "{\"name\":\"%s\",\"n\":%d,\"ns\":%.2f}", argv[1], n, (double)best / n);
 }
 
+static void cmd_bench_all(int argc, const char **argv, cw_reply *r) {
+  static const char *const ORDER[] = { "empty", "nop", "pos_get", "pos_set", "prop_get", "prop_set", "sugar_get", "sugar_set", "node_get", "struct", "struct_out", "math" };
+  static char out[1024];
+  int n = argc > 1 ? atoi(argv[1]) : 100000, rounds = argc > 2 ? atoi(argv[2]) : 3, len = 0;
+  for (size_t b = 0; b < sizeof ORDER / sizeof ORDER[0]; b++) {
+    int k = !strcmp(ORDER[b], "math") || !strcmp(ORDER[b], "empty") ? n * 10 : n;
+    run(ORDER[b], 1000);
+    uint64_t best = ~0ull;
+    for (int i = 0; i < 5 * rounds; i++) {
+      uint64_t t0 = cw_profile_now_ns();
+      run(ORDER[b], k);
+      uint64_t t = cw_profile_now_ns() - t0;
+      if (t < best) best = t;
+    }
+    len += snprintf(out + len, sizeof out - (size_t)len, "%s\"%s\":%.3f", b ? "," : "{", ORDER[b], (double)best / k);
+  }
+  snprintf(out + len, sizeof out - (size_t)len, "}");
+  cw_reply_raw(r, out);
+}
+
 static void cmd_mode(int argc, const char **argv, cw_reply *r) {
   if (argc < 2) { cw_reply_error(r, "usage: mode <idle|callbacks> <n>"); return; }
   snprintf(mode, sizeof mode, "%s", argv[1]);
@@ -100,6 +131,7 @@ static void init(void *user) {
   cw_debug_u32("bench.ticks", &ticks);
   cw_debug_i32("bench.n", &f_n);
   cw_debug_command("bench", "bench <name> <iterations>: time a loop; ns an iteration", cmd_bench);
+  cw_debug_command("bench_all", "bench_all <iterations> <rounds>: every loop, the best of 5 x rounds; ns an iteration each", cmd_bench_all);
   cw_debug_command("mode", "mode <idle|callbacks> <n>: what every tick does", cmd_mode);
 }
 

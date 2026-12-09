@@ -4,18 +4,23 @@ Write [cartwheel](https://github.com/monteslu/cartwheel-engine) games in Lua. A 
 Lua 5.4 and the [lua-wasm-jit](https://github.com/monteslu/lua-wasm-jit) runtime JIT) runs a game's `.lua`
 files and assets, so changing a game needs no compiler, and a running game picks up edits as they are saved.
 
-Work in progress: nothing is released yet. What is here is the first spike: the player as a cart, hand-written
-bindings for the calls the starter game uses, and that game in Lua.
+Work in progress: nothing is released yet. What is here: the player as a cart, the engine's API bound for Lua by a
+generator (2,912 of the engine's and three.c's 2,974 public functions at engine 0.117.8), and the starter game in Lua.
 
 ## What is here
 
 | Path | What |
 |---|---|
-| `player/` | the player: `main.c` (the app, the Lua state, the collector, reload), `bind.c` (the `cw` table: the engine's calls), `nodetype.c` (node types written in Lua) and `overlay.c` (errors on screen) |
+| `player/` | the player: `main.c` (the app, the Lua state, the collector, reload), `bind.h` and `bind.c` (the idioms of the `cw` table and the few bindings written by hand), `gen/` (the generated bindings, one file a header), `nodetype.c` (node types written in Lua) and `overlay.c` (errors on screen) |
+| `tools/gen-bindings.mjs`, `tools/bindgen/` | the binding generator: from the pinned engine's API data and three.c's header to `player/gen/` and `docs/api/` |
+| `docs/api/` | the Lua API reference, generated from the headers' own comments |
+| `api/` | what the generator and its checks go by: the functions left out, each with its reason (`exclusions.txt`), the calls C games make (`used-by-games.txt`), what the SDK's libraries define (`symbols.txt`) |
+| `tests/` | the checks: coverage (every public function is bound, or listed with a reason), the binding test against C, identity of the Lua game with the C game, the boundary-cost gate |
 | `cmake/player.cmake` | `cwl_add_game(<name> PACK <roots.txt>)`: the player with a game's pack, as a cart |
 | `patches/lua-wasm-jit/` | what the JIT needs inside a threaded cart (its modules import shared memory) |
 | `examples/lanterntrail/` | the starter game, Lantern Trail, in Lua, with the starter's checks |
 | `examples/bench/` | the binding benchmarks: the same loops in Lua and in C |
+| `examples/bindtest/` | the binding test: calls from every header family, in Lua and in C |
 | `examples/lanterntrail-c-timed/` | the C starter game with its hooks timed, to measure the Lua port against |
 | `tools/dev.mjs` | the dev loop: run a game and keep it in step with its files as they are saved ([docs/dev-loop.md](docs/dev-loop.md)) |
 | `tools/` | `probe.mjs`, `measure.mjs`, `bench.mjs`, `dev-measure.mjs`: runs through the romdev server; `luac.mjs`: Lua source to bytecode for a release pack |
@@ -50,8 +55,27 @@ function render(alpha) end       -- one drawn frame
 The engine's calls are the table `cw`, by their C names without the prefix: `cw_node_get` is `cw.node_get`.
 `persist` is the table that outlives a reload: state kept there (or in nodes) is still there after a save.
 A node is a value with its properties by name (`node.visible = false`); vectors go in and out as plain numbers
-(`local x, y, z = cw.node3d_position(node)`), so a frame of game code makes no garbage. `player/bind.c` lists the
-shapes; `examples/lanterntrail/main.lua` is a whole game.
+(`local x, y, z = cw.node3d_position(node)`), so a frame of game code makes no garbage; a C struct is a table of
+its fields. [docs/api](docs/api/README.md) has the shapes and every call; `examples/lanterntrail/main.lua` is a
+whole game.
+
+## The bindings
+
+`player/gen/` and `docs/api/` are written by `node tools/gen-bindings.mjs` and checked in; `--check` (which
+`./build.sh` runs) fails when they are stale. The generator reads the engine's `docs/api.json` at the pinned release
+and three.c's `three.h`, and applies the shapes of `player/bind.h` to each signature (`tools/bindgen/plan.mjs` has
+the rules, `tools/bindgen/overrides.mjs` the few facts a signature does not carry). What it cannot bind is in
+`api/exclusions.txt` with the reason, or written by hand in `player/bind.c`.
+
+```sh
+node tests/run.mjs static   # generated files current, coverage and its controls, the binding test's families
+node tests/run.mjs gpu      # through romdev: the Lua game plays the C game, the bindings answer as C does
+node tests/run.mjs bench    # through romdev, release carts: the boundary-cost gate and its control
+```
+
+Moving to another engine release: change the pins in `scripts/deps.lock`, run `./build.sh` once (it fetches),
+`node tools/bindgen/scan-symbols.mjs`, `node tools/gen-bindings.mjs`, then `node tests/coverage.mjs`: it names every
+new function that is neither bound nor listed.
 
 ## Versions
 

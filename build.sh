@@ -3,12 +3,15 @@
 # (examples/lanterntrail/build/cart-wgpu/carts/lanterntrail.wasc and
 # lanterntrail_auto.wasc) and, for measuring against, the same game in C from
 # the pinned starter (deps/cartwheel-starter/build/cart-wgpu/carts/). The
-# first run fetches the engine SDK, Lua with the JIT, and the starter.
+# first run fetches the engine SDK (and its API data), Lua with the JIT, and the starter. The bindings the player
+# compiles (player/gen/) are generated and checked in: a build stops when they are stale (node tools/gen-bindings.mjs
+# writes them again).
 #   RELEASE=1 ./build.sh    carts as releases ship them (ThinLTO, wasm-opt, the .lua files as bytecode;
 #                           CMAKE_ARGS=-DCWL_BYTECODE=OFF packs the source instead)
 #   ONLY=lua|c ./build.sh   one of the two
 #   NATIVE=1 ./build.sh     the benchmarks as native programs too (examples/bench/build/native)
 #   CMAKE_ARGS="-DCWL_JIT_OFF=ON" BUILD=build-nojit ONLY=lua ./build.sh   a variant in its own tree
+#   RELEASE=1 CMAKE_ARGS="-DCWL_SLOW_KEYS=ON" BUILD=build-slow ONLY=lua ./build.sh   the benchmark gate's control
 . "$(dirname "$0")/scripts/lib.sh"
 check_tools
 host=$(host_target)
@@ -16,6 +19,8 @@ native=$(sdk "$host")
 cart=$(sdk cart-wgpu)
 lua_src >/dev/null
 luac=$(luac_wasm) # a release packs bytecode
+api_json >/dev/null
+node "$ROOT/tools/gen-bindings.mjs" --check >/dev/null || { node "$ROOT/tools/gen-bindings.mjs" --check; exit 1; }
 st=$(starter)
 dev=$([ -n "${RELEASE:-}" ] && echo OFF || echo ON)
 tree=${BUILD:-build}
@@ -39,6 +44,11 @@ if [ "${ONLY:-lua}" = lua ] || [ -z "${ONLY:-}" ]; then
   configure_cart "$ROOT/examples/bench" ${CMAKE_ARGS:-}
   ninja -C "$ROOT/examples/bench/$tree/cart-wgpu"
   echo "built examples/bench/$tree/cart-wgpu/carts/luabench.wasc and cbench.wasc"
+  # the binding test: a call or more from every header family, in Lua and in C
+  # shellcheck disable=SC2086
+  configure_cart "$ROOT/examples/bindtest" ${CMAKE_ARGS:-}
+  ninja -C "$ROOT/examples/bindtest/$tree/cart-wgpu"
+  echo "built examples/bindtest/$tree/cart-wgpu/carts/bindtest.wasc and cbindtest.wasc"
   if [ -n "${NATIVE:-}" ]; then # the benchmarks natively too: the player with plain PUC Lua (no JIT outside a cart)
     cmake -S "$ROOT/examples/bench" -B "$ROOT/examples/bench/$tree/native" -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -Dcartwheel_DIR="$native/lib/cmake/cartwheel" >/dev/null

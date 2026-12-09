@@ -1,0 +1,8 @@
+# The binding test: one call or more from every header family, in Lua (bindtest) and in C (cbindtest).
+name = Bindtest
+app = bindtest
+main_scene = main.cwscene
+version = 0.1.0
+app_id = org.cartwheel.bindtest
+render.width = 960
+render.height = 540

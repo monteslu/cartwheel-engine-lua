@@ -48,6 +48,26 @@ fetch_dep() {
   return 10 # fetched anew
 }
 
+# fetch_file <lock name> <file>: one pinned file (sha256 checked), fetched once
+fetch_file() {
+  local name=$1 dst=$2 line url ver sha
+  line="$(grep -E "^$name[[:space:]]" "$ROOT/scripts/deps.lock")" || { echo "scripts/deps.lock pins no $name" >&2; exit 1; }
+  read -r _ url ver sha <<< "$line"
+  [ -f "$dst" ] && [ -f "$dst.version" ] && [ "$(cat "$dst.version")" = "$ver $sha" ] && return 0
+  echo "fetching $name $ver" >&2
+  mkdir -p "$(dirname "$dst")"
+  curl -fsSL "$url" -o "$dst.part" || { echo "download failed: $url" >&2; exit 1; }
+  echo "$sha  $dst.part" | sha_check || { echo "$dst: sha256 mismatch" >&2; rm -f "$dst.part"; exit 1; }
+  mv -f "$dst.part" "$dst"
+  echo "$ver $sha" > "$dst.version"
+}
+
+# api_json: the engine's API as data (its docs/api.json at the SDK's release), which the binding generator reads
+api_json() {
+  fetch_file file:cartwheel-api "$DEPS/cartwheel-api/api.json"
+  echo "$DEPS/cartwheel-api/api.json"
+}
+
 # sdk <target>: the engine SDK's directory (cart-wgpu brings its own toolchain)
 sdk() {
   local t=$1

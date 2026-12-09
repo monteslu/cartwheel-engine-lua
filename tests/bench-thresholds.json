@@ -1,0 +1,19 @@
+{
+  "note": "The boundary-cost gate (tests/bench-gate.mjs). Each call's cost is measured in the Lua cart with the JIT on (ns a call, best of 5 loops) and divided by the C cart's numeric loop measured in the same run (ns an iteration: phase 1 read 3.1 ns on the lane these numbers come from), so the limit does not move with the machine's speed. limit = baseline_ns / 3.1 * margin. The first nine baselines are phase 1's measurements (cartwheel-engine-lua, release carts, JIT on); struct and struct_out are phase 2's first measurements of generated struct bindings.",
+  "unit_baseline_ns": 3.1,
+  "margin": 1.5,
+  "calls": {
+    "nop": 19.3,
+    "pos_get": 23.7,
+    "pos_set": 35.8,
+    "prop_get": 41.8,
+    "prop_set": 51.3,
+    "sugar_get": 56.4,
+    "sugar_set": 50.2,
+    "node_get": 59.5,
+    "math": 7.0,
+    "struct": null,
+    "struct_out": null
+  },
+  "callbacks_1000": { "note": "1000 per-node Lua functions a tick against the same in C (phase 1: 112 us against 20.2 us)", "baseline_ratio": 5.55 }
+}

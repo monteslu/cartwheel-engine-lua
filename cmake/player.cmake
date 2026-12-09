@@ -21,6 +21,7 @@ else()
   option(CWL_BYTECODE "pack the .lua files as bytecode" OFF)
 endif()
 set(CWL_LUAC "${CWL_ROOT}/build/tools/luac.wasm" CACHE FILEPATH "the bytecode compiler (./build.sh makes it)")
+option(CWL_SLOW_KEYS "struct fields read through lua_getfield instead of interned keys (the benchmark gate's control build)" OFF)
 
 # core + the libraries a game can have: no io, os or package (a cart has no
 # files of its own, no clock and no dynamic loading; require reads the pack)
@@ -47,6 +48,22 @@ if(CW_CART)
   # (never as ThinLTO bitcode: the link-time code generator does not lower setjmp, and an error then leaves the
   # cart as an uncaught exception)
   target_compile_options(cwl_lua PRIVATE -mllvm -wasm-enable-sjlj -fno-lto)
+endif()
+
+# the bindings: the idioms and the hand-written ones (player/bind.c) and the generated ones (player/gen/, written by
+# tools/gen-bindings.mjs and checked in), compiled once and linked into every game
+include(${CWL_ROOT}/player/gen/sources.cmake)
+add_library(cwl_bind STATIC ${CWL_ROOT}/player/bind.c ${CWL_GEN_SOURCES})
+target_include_directories(cwl_bind PUBLIC ${CWL_ROOT}/player)
+target_link_libraries(cwl_bind PUBLIC cwl_lua)
+if(CW_CART)
+  target_link_libraries(cwl_bind PRIVATE cartwheel)
+else()
+  target_link_libraries(cwl_bind PRIVATE cartwheel_main)
+endif()
+target_compile_options(cwl_bind PRIVATE -Wall -Wextra -Werror -Wno-missing-field-initializers -Wno-unused-parameter)
+if(CWL_SLOW_KEYS)
+  target_compile_definitions(cwl_bind PRIVATE CWL_SLOW_KEYS=1)
 endif()
 
 # the helpers compiled code calls back into: the host links JIT modules against these exports
@@ -104,12 +121,12 @@ function(cwl_add_game name)
   if(G_PROGRAMS)
     set(_progs PROGRAMS ${G_PROGRAMS})
   endif()
-  cw_add_app(${name} SOURCES ${CWL_ROOT}/player/main.c ${CWL_ROOT}/player/bind.c ${CWL_ROOT}/player/nodetype.c ${CWL_ROOT}/player/overlay.c
+  cw_add_app(${name} SOURCES ${CWL_ROOT}/player/main.c ${CWL_ROOT}/player/nodetype.c ${CWL_ROOT}/player/overlay.c
              PACK ${G_PACK} ${_progs})
   if(CWL_BYTECODE)
     add_dependencies(${name}_pack ${name}_luac)
   endif()
-  target_link_libraries(${name} PRIVATE cwl_lua)
+  target_link_libraries(${name} PRIVATE cwl_bind cwl_lua)
   target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -Wno-missing-field-initializers)
   target_compile_definitions(${name} PRIVATE ${G_DEFINES})
   if(CW_CART AND NOT CW_CART_DEV)

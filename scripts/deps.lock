@@ -2,6 +2,8 @@
 # The engine release and its prebuilt SDKs:
 cartwheel-sdk:linux-x64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.117.8/cartwheel-sdk-0.117.8-linux-x64.tar.gz v0.117.8 123b0ff237b2dbaff6102171b0ced0c93eb5a3a4dcc1ab2f00b31e6f4ec3732a
 cartwheel-sdk:cart-wgpu https://github.com/monteslu/cartwheel-engine/releases/download/v0.117.8/cartwheel-sdk-0.117.8-cart-wgpu.tar.gz v0.117.8 0b8b14c1ae024dca6f1bff3831872ab78964d260d7f53cbc391e18c2efa7d611
+# The engine's API as data (docs/api.json at the same release; the SDK does not carry it): tools/gen-bindings.mjs reads it
+file:cartwheel-api https://raw.githubusercontent.com/monteslu/cartwheel-engine/v0.117.8/docs/api.json v0.117.8 a3265fb22345ac822687a314e73a51e6e6e5fdd7f9e63a7cb963c1edcc34b1b5
 # Lua 5.4.7 (vendor/lua) and the runtime JIT (runtime/jit), with patches/lua-wasm-jit applied on top:
 src:lua-wasm-jit https://github.com/monteslu/lua-wasm-jit/archive/ff2d244db1e838310d682713e3bca6bd472a0113.tar.gz ff2d244 6798366153eb5ac83a350c3e8fc9676d6c27318f0ddb6260669deedcbdf47556
 # The C starter game: Lantern Trail's art and scenes (examples/lanterntrail packs them), and the C build the

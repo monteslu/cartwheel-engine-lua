@@ -11,7 +11,11 @@
 --       sugar_get  n.visible
 --       sugar_set  n.visible = true
 --       node_get   cw.node_get(level, "N1")
+--       struct     cw.hex_to_point(layout, q, r): a struct argument as a table (three fields, two of them vectors)
+--       struct_out cw.font_measure(font, text, style): a style table in, a struct of six numbers out
 --       math       a numeric loop with no calls (what the JIT is for)
+--   bench_all <iterations> <rounds>   every loop above, each the best of 5 x rounds timings, in one reply:
+--       {"nop": ns, "pos_get": ns, ...} (the numeric and empty loops run ten times the iterations)
 --   mode <name> <n>             what every tick does from now on
 --       idle
 --       callbacks  n nodes, a Lua function called for each: read its position, move it, write it back
@@ -24,6 +28,9 @@ local nodes, fns, phase = {}, {}, {}
 local mode, count = "idle", 0
 local us_total, ticks = 0.0, 0
 local f_us, f_ticks, f_n
+-- tables kept and reused, as a game keeps its styles and descs
+local layout = { orientation = 0, size = { x = 0.5, y = 0.5 }, origin = { x = 1, y = 2 } }
+local style = { size = 24, outline_width = 2, wrap_width = 0, align = 0, color = { r = 1, g = 1, b = 1, a = 1 } }
 
 local function make_nodes(n)
   for i = #nodes + 1, n do
@@ -51,6 +58,8 @@ local benches = {
   sugar_get = function(n) local nd = node local v for _ = 1, n do v = nd.visible end return v end,
   sugar_set = function(n) local nd = node for _ = 1, n do nd.visible = true end end,
   node_get = function(n) local g = cw.node_get local lv = level for _ = 1, n do g(lv, "N1") end end,
+  struct = function(n) local f = cw.hex_to_point local lay = layout local x for _ = 1, n do x = f(lay, 3, 4) end return x end,
+  struct_out = function(n) local f = cw.font_measure local st, font = style, cw.ui_font_sans() local w for _ = 1, n do w = f(font, "", st) end return w end,
   math = function(n)
     local x, y = 0.0, 0.0
     for i = 1, n do
@@ -62,6 +71,8 @@ local benches = {
   end,
 }
 
+local ORDER = { "empty", "nop", "pos_get", "pos_set", "prop_get", "prop_set", "sugar_get", "sugar_set", "node_get", "struct", "struct_out", "math" }
+
 -- luabench_self packs selfrun.lua: with no debug channel to ask (a player that reports no state), the benches run
 -- by themselves at tick 120 and the results go to the log as one line: BENCH {...}
 local SELFRUN = pcall(require, "selfrun")
@@ -69,9 +80,9 @@ local function time_best(fn, n)
   fn(1000) -- once, so a compile is not in the time
   local best = math.huge
   for _ = 1, 5 do
-    local t0 = cw.time()
+    local t0 = cw.clock()
     fn(n)
-    local t = cw.time() - t0
+    local t = cw.clock() - t0
     if t < best then best = t end
   end
   return best * 1e9 / n
@@ -84,7 +95,7 @@ local function selfrun()
     end
   end
   local out = {}
-  for _, name in ipairs{ "empty", "nop", "pos_get", "pos_set", "prop_get", "prop_set", "sugar_get", "sugar_set", "node_get", "math", "callbacks" } do
+  for _, name in ipairs{ "empty", "nop", "pos_get", "pos_set", "prop_get", "prop_set", "sugar_get", "sugar_set", "node_get", "struct", "struct_out", "math", "callbacks" } do
     local n = name == "callbacks" and 200 or (name == "math" or name == "empty") and 2000000 or 200000
     out[#out + 1] = string.format('"%s":%.2f', name, time_best(benches[name], n))
   end
@@ -105,12 +116,29 @@ function init()
     fn(1000) -- once, so a compile is not in the time
     local best = math.huge
     for _ = 1, 5 do
-      local t0 = cw.time()
+      local t0 = cw.clock()
       fn(n)
-      local t = cw.time() - t0
+      local t = cw.clock() - t0
       if t < best then best = t end
     end
     return string.format('{"name":"%s","n":%d,"ns":%.2f}', name, n, best * 1e9 / n)
+  end)
+  cw.debug_command("bench_all", "bench_all <iterations> <rounds>: every loop, the best of 5 x rounds; ns an iteration each", function(n, rounds)
+    n, rounds = tonumber(n) or 100000, tonumber(rounds) or 3
+    local out = {}
+    for _, name in ipairs(ORDER) do
+      local fn, k = benches[name], (name == "math" or name == "empty") and n * 10 or n
+      fn(1000)
+      local best = math.huge
+      for _ = 1, 5 * rounds do
+        local t0 = cw.clock()
+        fn(k)
+        local t = cw.clock() - t0
+        if t < best then best = t end
+      end
+      out[#out + 1] = string.format('"%s":%.3f', name, best * 1e9 / k)
+    end
+    return "{" .. table.concat(out, ",") .. "}"
   end)
   cw.debug_command("mode", "mode <idle|callbacks|alloc> <n>: what every tick does", function(name, n)
     mode, count = name, math.tointeger(tonumber(n) or 0) or 0
@@ -123,14 +151,14 @@ end
 
 function fixed_update(dt)
   if SELFRUN and ticks == 120 then selfrun() end
-  local t0 = cw.time()
+  local t0 = cw.clock()
   if mode == "callbacks" then
     for i = 1, count do fns[i](nodes[i], dt, i) end
   elseif mode == "alloc" then
     local junk = {}
     for i = 1, count do junk[i] = { x = i, y = i, z = i } end
   end
-  us_total = us_total + (cw.time() - t0) * 1e6
+  us_total = us_total + (cw.clock() - t0) * 1e6
   ticks = ticks + 1
   cw.debug_set(f_us, us_total)
   cw.debug_set(f_ticks, ticks)

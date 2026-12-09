@@ -8,7 +8,7 @@ const argv = process.argv.slice(2);
 const opt = (n, d) => { const i = argv.indexOf('--' + n); return i < 0 ? d : argv[i + 1]; };
 const tree = opt('tree', 'build-rel'), gpu = opt('gpu', 'gl'), iters = +opt('iters', 200000), frames = +opt('frames', 300);
 const cart = (n) => resolve(`examples/bench/${tree}/cart-wgpu/carts/${n}.wasc`);
-const BENCHES = ['empty', 'nop', 'pos_get', 'pos_set', 'prop_get', 'prop_set', 'sugar_get', 'sugar_set', 'node_get', 'math'];
+const BENCHES = ['empty', 'nop', 'pos_get', 'pos_set', 'prop_get', 'prop_set', 'sugar_get', 'sugar_set', 'node_get', 'struct', 'struct_out', 'math'];
 const MODES = [['idle', 0], ['callbacks', 1], ['callbacks', 100], ['callbacks', 1000], ['alloc', 100], ['alloc', 4000]];
 const rows = {};
 const put = (config, key, v) => { (rows[key] ||= {})[config] = v; console.log(JSON.stringify({ config, key, ...v })); };

@@ -20,6 +20,11 @@ local fround, huge, fmt = math.fround, math.huge, string.format
 local MAX_THINGS = 2048
 local FLT_MAX = 3.4028234663852886e38
 local T, nt = {}, 0
+-- cw.node_path gives the C return value (the length) and then the path
+local function node_path(n, from)
+  local _, path = cw.node_path(n, from)
+  return path
+end
 
 local function add(minx, miny, minz, maxx, maxy, maxz, node, inst)
   if nt >= MAX_THINGS then return end
@@ -134,7 +139,7 @@ local function command(tol_arg, path_arg)
     local g = gap_of(i, ground, tol)
     if g > tol then
       if g > max_gap then max_gap = g == FLT_MAX and 999 or g end
-      out[#out + 1] = fmt('%s{"path":"%s","instance":%d,"gap":%.3f}', floating > 0 and "," or "", cw.node_path(T[i].n, root), T[i].inst, g == FLT_MAX and 999.0 or g)
+      out[#out + 1] = fmt('%s{"path":"%s","instance":%d,"gap":%.3f}', floating > 0 and "," or "", node_path(T[i].n, root), T[i].inst, g == FLT_MAX and 999.0 or g)
       floating = floating + 1
     end
   end
@@ -142,17 +147,17 @@ local function command(tol_arg, path_arg)
   local k = 0
   for i = 1, nt do
     if not (T[i].inst >= 0 or T[i].miny <= fround(ground + tol) or gap_of(i, ground, tol) > tol) then
-      out[#out + 1] = fmt('%s"%s"', k > 0 and "," or "", cw.node_path(T[i].n, root))
+      out[#out + 1] = fmt('%s"%s"', k > 0 and "," or "", node_path(T[i].n, root))
       k = k + 1
     end
   end
   out[#out + 1] = "]"
   if path_arg then -- grounding <tol> <path>: what that thing stands on (for a check that disagrees)
     for i = 1, nt do
-      if cw.node_path(T[i].n, root) == path_arg then
+      if node_path(T[i].n, root) == path_arg then
         local g = gap_of(i, ground, tol)
         local on, s = "the ground", T[i]
-        if support then on, s = cw.node_path(T[support].n, root), T[support] end
+        if support then on, s = node_path(T[support].n, root), T[support] end
         out[#out + 1] = fmt(',"on":"%s","on_instance":%d,"gap":%.3f,"on_box":[%.2f,%.2f,%.2f,%.2f,%.2f,%.2f],"box":[%.2f,%.2f,%.2f,%.2f,%.2f,%.2f]', on,
           support and T[support].inst or -1, g == FLT_MAX and 999.0 or g, s.minx, s.miny, s.minz, s.maxx, s.maxy, s.maxz, T[i].minx, T[i].miny, T[i].minz,
           T[i].maxx, T[i].maxy, T[i].maxz)
