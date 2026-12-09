@@ -104,7 +104,7 @@ of it.
 | `examples/glowyard/` | a second game, of Lua and a scene file alone, with surfaces and lights the starter game has none of |
 | `patches/three.c/` | three.c's runtime program builder made to load the engine's shading parts, build shadow casters, and say what it built |
 | `scripts/release.mjs`, `.github/workflows/` | a release's rules, files and notes; the CI and release workflows |
-| `patches/lua-wasm-jit/` | what the JIT needs inside a threaded cart (its modules import shared memory); `math.fround` computed inline by compiled code; shifts inline, bitwise operations kept in locals by specialized code and integer `for` loops prepared inline (a game's rules are made of them); the time compiling takes, for the player's debug fields; each with its test and must-fail builds |
+| `patches/lua-wasm-jit/` | what the JIT needs inside a threaded cart (its modules import shared memory); `math.fround` computed inline by compiled code; shifts inline, bitwise operations kept in locals by specialized code and integer `for` loops prepared inline (a game's rules are made of them); the time compiling takes, for the player's debug fields; a limit on the modules compiled a frame (the player sets 3 once a game is loaded, so the functions that turn hot in the same frame do not stall it together); each with its test and must-fail builds |
 | `player/search.c` | the engine's game-tree search over rules written in Lua, bound by hand: a state can be a Lua table, and a call from the search into a rule is a plain call out of stack slots (16 ns where the generated shape took 45) |
 | `examples/lanterntrail/` | the starter game, Lantern Trail, in Lua, with the starter's checks |
 | `examples/bench/` | the binding benchmarks: the same loops in Lua and in C |

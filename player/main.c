@@ -52,7 +52,7 @@
  * (its text), host.lua.load_us (running the files at start), host.lua.compile_us
  * (of that: turning the files into functions, parsing source or reading
  * bytecode), host.lua.reload_us (the last reload), host.lua.inbox.
- * Debug commands: lua_errors, lua_jit [on|off], lua_gc [collect|reset|gen|inc], lua_frames [n], lua_take, lua_has <file>...,
+ * Debug commands: lua_errors, lua_jit [on|off|budget <n>], lua_gc [collect|reset|gen|inc], lua_frames [n], lua_take, lua_has <file>...,
  * lua_reload, lua_overlay [on|off], lua_src <file> <hex|->, lua_eval <hex source>. */
 #include <math.h>
 #include <stdio.h>
@@ -76,6 +76,16 @@ void luaJ_getstats(int out[8]); /* patches/lua-wasm-jit */
 extern unsigned long long (*luaJ_clock)(void);
 void luaJ_gettimes(double out[3], const char **what);
 static unsigned long long jit_clock(void) { return cw_profile_now_ns(); }
+/* The JIT compiles at most this many modules a frame once the game is loaded (during loading: as many as turn hot).
+ * The functions a game calls once a frame all reach the JIT's threshold in the same frame, and a host that compiles
+ * inside the link call stalled that frame for all of them (Tramontane: forty functions in two frames, 9.9 ms of
+ * hooks); they now arrive over the frames after it. A count, so a run compiles the same functions in the same frames
+ * every time. `lua_jit budget <n>` sets it (0: no limit). */
+#ifndef CWL_JIT_FRAME_MODULES
+#define CWL_JIT_FRAME_MODULES 3
+#endif
+extern int luaJ_framebudget;
+void luaJ_newframe(void);
 static float jit_emit_us, jit_link_us, jit_max_us; /* compiling so far: modules written, the host linking them; the longest one */
 static char jit_max_fn[160];
 #endif
@@ -480,8 +490,9 @@ static int hexval(int c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c
 
 static void cmd_jit(int argc, const char **argv, cw_reply *r) {
 #ifdef LJIT
-  if (argc > 1) luaJ_on = !strcmp(argv[1], "on");
-  cw_reply_printf(r, "{\"jit\":%d}", luaJ_on);
+  if (argc > 2 && !strcmp(argv[1], "budget")) luaJ_framebudget = atoi(argv[2]) > 0 ? atoi(argv[2]) : 0;
+  else if (argc > 1) luaJ_on = !strcmp(argv[1], "on");
+  cw_reply_printf(r, "{\"jit\":%d,\"budget\":%d}", luaJ_on, luaJ_framebudget);
 #else
   (void)argc, (void)argv;
   cw_reply_printf(r, "{\"jit\":0}");
@@ -771,7 +782,7 @@ static void init(void *user) {
   cw_debug_f32("host.lua.jit_max_us", &jit_max_us);
   cw_debug_bytes("host.lua.jit_max_fn", jit_max_fn, sizeof jit_max_fn);
 #endif
-  cw_debug_command("lua_jit", "lua_jit [on|off]: the runtime JIT's switch (off: the interpreter alone)", cmd_jit);
+  cw_debug_command("lua_jit", "lua_jit [on|off|budget <n>]: the runtime JIT's switch (off: the interpreter alone); budget: the modules it compiles a frame (0: no limit)", cmd_jit);
   cw_debug_command("lua_gc", "lua_gc [collect|reset|gen|inc]: the Lua heap; collect runs a full collection, reset clears the longest step, gen and inc switch the collector between generational and incremental", cmd_gc);
   cw_debug_command("lua_frames", "lua_frames [n]: the frame period and the time in the game's hooks over the last n frames (median, 95th percentile)", cmd_frames);
   cw_debug_command("lua_errors", "lua_errors: how many Lua errors so far, and the last one", cmd_errors);
@@ -805,6 +816,10 @@ static void init(void *user) {
     lua_rawgeti(L, LUA_REGISTRYINDEX, ref_init);
     cwl_call(0, 0, "init");
   }
+#ifdef LJIT
+  luaJ_framebudget = CWL_JIT_FRAME_MODULES; /* from here on: loading compiled what it made hot without a limit */
+  luaJ_newframe();
+#endif
   /* what loading made and dropped goes now, under the loading screen, not as steps during play */
   lua_gc(L, LUA_GCCOLLECT, 0);
   heap_last = heap_held();
@@ -874,6 +889,9 @@ static void render(void *user, double alpha) {
   cwl_signals_frame(L);
   gc_after_frame();
   jit_fields();
+#ifdef LJIT
+  luaJ_newframe(); /* the next frame's modules */
+#endif
 }
 
 cw_app_desc cw_main(int argc, char **argv) {
