@@ -168,3 +168,4 @@ jobs:
     with:
       tag: ${{ needs.build.outputs.tag }}
       from: ci-sysin
+      android: false

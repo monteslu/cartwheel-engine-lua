@@ -27,6 +27,11 @@ on:
         description: the artifact holding the players, luac.wasm and ref.sha256
         required: true
         type: string
+      android:
+        description: whether the artifact holds the Android player kit (a release does; a push build makes none)
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -67,7 +72,7 @@ jobs:
           scripts/build-cwpack.sh "$PWD/build/cwpack-engine" "$PWD/build/cwpack-src"
           echo "ENGINE_ARG=--engine $PWD/build/cwpack-engine" >> "$GITHUB_ENV"
       - name: Build the archive
-        run: node scripts/release.mjs system --tag "${{ inputs.tag }}" --system ${{ matrix.system }} --from sysin --luac sysin/luac.wasm --out out $ENGINE_ARG
+        run: node scripts/release.mjs system --tag "${{ inputs.tag }}" --system ${{ matrix.system }} --from sysin --luac sysin/luac.wasm --out out $ENGINE_ARG ${{ inputs.android && '' || '--no-android' }}
       - name: Mesa's software GL and Vulkan, and what the native player loads (Linux)
         if: runner.os == 'Linux'
         run: |

@@ -353,9 +353,12 @@ async function system(tag) {
     players: Object.fromEntries(['release', 'dev'].map((k) => [k, { file: players[k], sha256: sha256(readFileSync(join(from, players[k]))) }])),
   };
   // the Android player kit stays a file of the release (the tools download it when a game is exported for Android)
+  // (--no-android: a push build, which makes no kit; a release always has it, and `verify` refuses one without it)
   const androidKit = `cartwheel-lua-android-${v}.zip`;
-  if (!existsSync(join(from, androidKit))) fail(`no ${join(from, androidKit)}: run \`assets\` first (or pass --from)`);
-  meta.android = { file: androidKit, sha256: sha256(readFileSync(join(from, androidKit))) };
+  if (!process.argv.includes('--no-android')) {
+    if (!existsSync(join(from, androidKit))) fail(`no ${join(from, androidKit)}: run \`assets\` first (or pass --from)`);
+    meta.android = { file: androidKit, sha256: sha256(readFileSync(join(from, androidKit))) };
+  }
 
   // the tools, the template, the docs
   const files = [
