@@ -85,7 +85,9 @@ well: play the moment that matters as an input sequence and read the debug field
 | control | the same checks on a copy whose `main.lua` ends in an error must fail; if they pass, the check is reported as a failure |
 
 When you replace the sample, change what `play()` in `tests/check.mjs` drives and reads to your game's own first
-moment (its fields, its goal), and keep a control that must fail.
+moment (its fields, its goal), and keep a control that must fail. The GL against WebGPU line compares the game's own
+fields by name; if you compare more of the debug state, leave out what says which device drew rather than what the
+game did (with a `Terrain3D`, `terrain.bc7_device`: GL and WebGPU compress the terrain's layers on different devices).
 
 CI (`.github/workflows/ci.yml`) cannot run romdev (no GPU); it packages the cart for every platform, starts the
 Linux packages headless on Mesa's software drivers (`tests/launch.mjs`), checks every package carries the released
