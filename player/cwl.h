@@ -46,4 +46,25 @@ typedef struct cwl_stats {
   int32_t jit_on, jit_compiled, jit_failed, jit_rejected, jit_specialized, jit_bails, jit_bytes;
 } cwl_stats;
 extern cwl_stats cwl_st;
+
+/* signals.c: the Lua functions of live signal connections, released when a connection's emitter is freed */
+#include "cartwheel/scene.h"
+void *cwl_signal_keep(lua_State *L, cw_node emitter);      /* takes the function on top of the stack; the connection's user pointer */
+void cwl_signal_bound(void *user, uint64_t connection);    /* the id cw_connect gave (0: refused, the function is released) */
+void cwl_signal_push(lua_State *L, void *user);            /* the function, for the call */
+void cwl_signal_disconnected(lua_State *L, uint64_t connection);
+void cwl_signals_touch(void);                              /* nodes were freed: look through the connections at the frame's end */
+void cwl_signals_frame(lua_State *L);                      /* the end of a frame */
+extern uint32_t cwl_signals_live;
+
+/* arena.c: the Lua state's private memory (a lua_Alloc), and how much of it is in use */
+void *cwl_arena_alloc(void *ud, void *ptr, size_t osize, size_t nsize);
+typedef struct cwl_arena_stats {
+  size_t used, peak;  /* bytes in live blocks now, and the most there were */
+  uint32_t size;      /* the static region, bytes */
+  uint32_t reach;     /* how far into it blocks have been placed */
+  uint32_t overflow;  /* pieces taken from the cart's heap after it filled (0: every address is the arena's) */
+} cwl_arena_stats;
+extern cwl_arena_stats cwl_arena;
+void cwl_arena_measure(void); /* fills size and reach */
 #endif

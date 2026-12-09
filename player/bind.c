@@ -227,12 +227,13 @@ static int node_tostring(lua_State *L) {
   return 1;
 }
 
-/* ── signals ────────────────────────────────────────────────────────── */
+/* ── signals: the function of a connection is held while the connection lives and released when its emitter
+ * is freed or cw.disconnect is called (signals.c) ── */
 
 static void signal_call(cw_node emitter, const cw_value *args, int argc, void *user) {
   lua_State *L = cwl_L;
-  lua_rawgeti(L, LUA_REGISTRYINDEX, (int)(intptr_t)user);
   luaL_checkstack(L, argc + 4, NULL);
+  cwl_signal_push(L, user);
   cwl_push_node(L, emitter);
   for (int i = 0; i < argc; i++) cwl_push_value(L, &args[i]);
   cwl_call(argc + 1, 0, "signal");
@@ -243,16 +244,46 @@ static void signal_call(cw_node emitter, const cw_value *args, int argc, void *u
 static int l_connect(lua_State *L) {
   cw_node emitter = cwl_node_arg(L, 1);
   const char *signal = luaL_checkstring(L, 2);
+  uint64_t id;
   if (lua_isfunction(L, 3)) {
-    int ref = cwl_fn_ref(L, 3);
-    lua_pushinteger(L, (lua_Integer)cw_connect(emitter, signal, emitter, NULL, signal_call, (void *)(intptr_t)ref, (uint32_t)luaL_optinteger(L, 4, 0)));
-    return 1;
+    lua_pushvalue(L, 3);
+    void *user = cwl_signal_keep(L, emitter);
+    id = cw_connect(emitter, signal, emitter, NULL, signal_call, user, (uint32_t)luaL_optinteger(L, 4, 0));
+    cwl_signal_bound(user, id);
+  } else {
+    cw_node target = cwl_node_arg(L, 3);
+    const char *method = luaL_optstring(L, 4, NULL);
+    void *user = NULL;
+    if (!lua_isnoneornil(L, 5)) {
+      luaL_checktype(L, 5, LUA_TFUNCTION);
+      lua_pushvalue(L, 5);
+      user = cwl_signal_keep(L, emitter);
+    }
+    id = cw_connect(emitter, signal, target, method, user ? signal_call : NULL, user, (uint32_t)luaL_optinteger(L, 6, 0));
+    if (user) cwl_signal_bound(user, id);
   }
-  cw_node target = cwl_node_arg(L, 3);
-  const char *method = luaL_optstring(L, 4, NULL);
-  int ref = cwl_fn_ref(L, 5);
-  lua_pushinteger(L, (lua_Integer)cw_connect(emitter, signal, target, method, ref == LUA_NOREF ? NULL : signal_call,
-                                             ref == LUA_NOREF ? NULL : (void *)(intptr_t)ref, (uint32_t)luaL_optinteger(L, 6, 0)));
+  lua_pushinteger(L, (lua_Integer)id);
+  return 1;
+}
+/* cw.disconnect(connection): ends a connection made with cw.connect and releases its function */
+static int l_disconnect(lua_State *L) {
+  uint64_t id = (uint64_t)luaL_checkinteger(L, 1);
+  cw_disconnect(id);
+  cwl_signal_disconnected(L, id);
+  return 0;
+}
+/* cw.node_free(node): frees a node and everything under it; the functions of its connections are released at the
+ * frame's end */
+static int l_node_free(lua_State *L) {
+  cw_node_free(cwl_node_arg(L, 1));
+  cwl_signals_touch();
+  return 0;
+}
+/* cw.scene_app_change_scene(path [, reread]) -> boolean: changes the scene; the old scene's nodes are gone, and the
+ * functions of their connections are released at the frame's end */
+static int l_scene_app_change_scene(lua_State *L) {
+  lua_pushboolean(L, cw_scene_app_change_scene(luaL_checkstring(L, 1), lua_toboolean(L, 2)));
+  cwl_signals_touch();
   return 1;
 }
 
@@ -727,7 +758,7 @@ static int l_bytes(lua_State *L) {
 #define H(n) { #n, l_##n }
 static const luaL_Reg cw_hand[] = {
   /* engine calls bound by hand */
-  H(tree_group), H(node_get_prop), H(node_props), H(node_walk), H(connect), H(t3_object_traverse), H(t3_cube_texture_new), H(t3_gltf_parse),
+  H(tree_group), H(node_get_prop), H(node_props), H(node_walk), H(connect), H(disconnect), H(node_free), H(scene_app_change_scene), H(t3_object_traverse), H(t3_cube_texture_new), H(t3_gltf_parse),
   H(audio_render), H(nav_take_path), H(nav_take_path_links), H(quality_lever_add), H(shell_init), H(shell_split), H(save_open),
   H(save_read), H(story_save), H(debug_field), H(debug_command),
   /* what Lua needs besides */

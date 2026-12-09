@@ -11,13 +11,13 @@ generator (2,912 of the engine's and three.c's 2,974 public functions at engine 
 
 | Path | What |
 |---|---|
-| `player/` | the player: `main.c` (the app, the Lua state, the collector, reload), `bind.h` and `bind.c` (the idioms of the `cw` table and the few bindings written by hand), `gen/` (the generated bindings, one file a header), `nodetype.c` (node types written in Lua) and `overlay.c` (errors on screen) |
+| `player/` | the player: `main.c` (the app, the Lua state, the collector, reload), `bind.h` and `bind.c` (the idioms of the `cw` table and the few bindings written by hand), `gen/` (the generated bindings, one file a header), `nodetype.c` (node types written in Lua), `overlay.c` (errors on screen), `arena.c` (Lua's own memory, so its addresses repeat run to run) and `signals.c` (signal callbacks, released when their node is freed) |
 | `tools/gen-bindings.mjs`, `tools/bindgen/` | the binding generator: from the pinned engine's API data and three.c's header to `player/gen/` and `docs/api/` |
 | `docs/api/` | the Lua API reference, generated from the headers' own comments |
 | `api/` | what the generator and its checks go by: the functions left out, each with its reason (`exclusions.txt`), the calls C games make (`used-by-games.txt`), what the SDK's libraries define (`symbols.txt`) |
 | `tests/` | the checks: coverage (every public function is bound, or listed with a reason), the binding test against C, identity of the Lua game with the C game, the boundary-cost gate |
 | `cmake/player.cmake` | `cwl_add_game(<name> PACK <roots.txt>)`: the player with a game's pack, as a cart |
-| `patches/lua-wasm-jit/` | what the JIT needs inside a threaded cart (its modules import shared memory) |
+| `patches/lua-wasm-jit/` | what the JIT needs inside a threaded cart (its modules import shared memory), and `math.fround` computed inline by compiled code, with its test and must-fail builds |
 | `examples/lanterntrail/` | the starter game, Lantern Trail, in Lua, with the starter's checks |
 | `examples/bench/` | the binding benchmarks: the same loops in Lua and in C |
 | `examples/bindtest/` | the binding test: calls from every header family, in Lua and in C |
@@ -25,6 +25,7 @@ generator (2,912 of the engine's and three.c's 2,974 public functions at engine 
 | `tools/dev.mjs` | the dev loop: run a game and keep it in step with its files as they are saved ([docs/dev-loop.md](docs/dev-loop.md)) |
 | `tools/` | `probe.mjs`, `measure.mjs`, `bench.mjs`, `dev-measure.mjs`: runs through the romdev server; `luac.mjs`: Lua source to bytecode for a release pack |
 | `patches/wasmcart-native/` | the request file a running native player follows (`--debug-file`), for the dev loop there; `scripts/native-player.sh` builds a player with it |
+| `tools/` (timing and checks) | through the romdev server: `rounds.mjs` (several builds timed in rounds), `hashes.mjs` (the same game state from two builds), `order.mjs` (the same addresses and `pairs()` order on every run), `restarts.mjs` (nothing left behind by a level restart), `fround-bench.mjs`; `native-frame.mjs` times the game as a native program and in wasmcart-native; `scripts/test-arena.sh` tests the arena |
 | `scripts/deps.lock` | the engine SDK, lua-wasm-jit and the starter this builds against (sha256-pinned) |
 
 ## Build
@@ -76,6 +77,20 @@ node tests/run.mjs bench    # through romdev, release carts: the boundary-cost g
 Moving to another engine release: change the pins in `scripts/deps.lock`, run `./build.sh` once (it fetches),
 `node tools/bindgen/scan-symbols.mjs`, `node tools/gen-bindings.mjs`, then `node tests/coverage.mjs`: it names every
 new function that is neither bound nor listed.
+
+## The same run every time
+
+A run of a Lua game repeats exactly, on every host and backend:
+
+- Lua's memory is a private arena (`player/arena.c`, 32 MB of the cart's static memory; `-DCWL_ARENA_MB=<n>`), apart
+  from the heap the engine's threads share. An object's address, and so the order `pairs()` walks a table keyed by
+  tables, functions or nodes, is the same on every run. A table keyed by light userdata (three.c objects) still
+  follows the engine's heap: do not let game logic depend on its order.
+- The string hash seed, `math.random`'s seed and `table.sort`'s pivot are fixed.
+- `math.fround(x)` is `x` as the nearest 32-bit float. A game that must match C code holding floats rounds with
+  it at every operation; compiled code does that inline, without a call.
+- The collector runs only in a step after a frame that allocated (incremental by default; `-DCWL_GC_GEN=ON` or the
+  debug request `lua_gc gen` makes it generational).
 
 ## Versions
 

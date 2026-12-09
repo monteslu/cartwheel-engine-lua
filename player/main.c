@@ -39,14 +39,16 @@
  * host.lua.gc_us_last, host.lua.jit_bytes (compiled modules carry addresses, so their size follows the memory
  * layout); then lua.frames,
  * lua.gc_steps,
- * lua.alloc_frames, lua.heap_kb, lua.errors, lua.jit_on, lua.jit_compiled,
+ * lua.alloc_frames, lua.heap_kb, lua.arena_kb (how far into its private arena the Lua heap reaches: the same on
+ * every run and backend, since Lua's addresses are), lua.signals (connections holding a Lua function now), lua.arena_overflow (pieces taken from the cart's heap once the
+ * arena filled: 0 while every Lua address is the arena's), lua.errors, lua.jit_on, lua.jit_compiled,
  * lua.jit_failed, lua.jit_rejected, lua.jit_specialized, lua.jit_bails,
  * lua.calls, lua.generation (1 at start, +1 per reload that took), lua.reloads,
  * lua.reverts, lua.error_shown (1 while the error panel is drawn), lua.error
  * (its text), host.lua.load_us (running the files at start), host.lua.compile_us
  * (of that: turning the files into functions, parsing source or reading
  * bytecode), host.lua.reload_us (the last reload), host.lua.inbox.
- * Debug commands: lua_errors, lua_jit [on|off], lua_gc [collect], lua_take, lua_has <file>...,
+ * Debug commands: lua_errors, lua_jit [on|off], lua_gc [collect|reset|gen|inc], lua_frames [n], lua_take, lua_has <file>...,
  * lua_reload, lua_overlay [on|off], lua_src <file> <hex|->, lua_eval <hex source>. */
 #include <math.h>
 #include <stdio.h>
@@ -90,6 +92,14 @@ static size_t heap_last;
 static double frame_us;
 static float us_fixed, us_render; /* the last frame, split by hook (host.lua.us_fixed, host.lua.us_render) */
 static double fixed_us;
+static int32_t gc_gen; /* lua.gc_gen: 1 while the collector is generational */
+static float arena_kb; /* lua.arena_kb, lua.arena_overflow */
+
+/* the last frames, for lua_frames: the frame period (render to render), the hooks and the tick hook, microseconds */
+#define NRING 1024
+static float ring_period[NRING], ring_hooks[NRING], ring_fixed[NRING];
+static uint64_t last_render_ns;
+static uint32_t arena_overflow;
 
 /* ── Lua's own output: one log line per newline ─────────────────────── */
 
@@ -430,6 +440,9 @@ static void gc_after_frame(void) {
   }
   heap_last = now;
   cwl_st.heap_kb = (float)now / 1024.0f;
+  cwl_arena_measure();
+  arena_kb = (float)cwl_arena.reach / 1024.0f;
+  arena_overflow = cwl_arena.overflow;
 }
 
 /* ── debug commands ─────────────────────────────────────────────────── */
@@ -446,13 +459,23 @@ static void cmd_jit(int argc, const char **argv, cw_reply *r) {
 #endif
 }
 
+static void gc_mode(bool generational) {
+  if (generational) lua_gc(cwl_L, LUA_GCGEN, 0, 0);
+  else lua_gc(cwl_L, LUA_GCINC, 0, 0, 0);
+  gc_gen = generational;
+  heap_last = heap_bytes(); /* changing the mode collects */
+}
+
 static void cmd_gc(int argc, const char **argv, cw_reply *r) {
   if (argc > 1 && !strcmp(argv[1], "collect")) {
     lua_gc(cwl_L, LUA_GCCOLLECT, 0);
     heap_last = heap_bytes();
   }
+  if (argc > 1 && !strcmp(argv[1], "gen")) gc_mode(true);
+  if (argc > 1 && !strcmp(argv[1], "inc")) gc_mode(false);
   if (argc > 1 && !strcmp(argv[1], "reset")) cwl_st.gc_us_max = 0;
-  cw_reply_printf(r, "{\"heap_kb\":%.1f,\"steps\":%u,\"max_us\":%.1f}", (double)heap_bytes() / 1024.0, cwl_st.gc_steps, (double)cwl_st.gc_us_max);
+  cw_reply_printf(r, "{\"heap_kb\":%.1f,\"heap_bytes\":%u,\"steps\":%u,\"max_us\":%.1f,\"mode\":\"%s\"}", (double)heap_bytes() / 1024.0, (unsigned)heap_bytes(),
+                  cwl_st.gc_steps, (double)cwl_st.gc_us_max, gc_gen ? "gen" : "inc");
 }
 
 static void cmd_errors(int argc, const char **argv, cw_reply *r) {
@@ -460,6 +483,33 @@ static void cmd_errors(int argc, const char **argv, cw_reply *r) {
   cw_reply_printf(r, "{\"errors\":%u,\"last\":", cwl_st.errors);
   cw_reply_str(r, last_error);
   cw_reply_printf(r, "}");
+}
+
+static int cmp_float(const void *a, const void *b) { return (*(const float *)a > *(const float *)b) - (*(const float *)a < *(const float *)b); }
+static void ring_stats(const float *ring, int n, float *p50, float *p95) {
+  static float sorted[NRING];
+  for (int i = 0; i < n; i++) sorted[i] = ring[(cwl_st.frames - 1 - (uint32_t)i) % NRING];
+  qsort(sorted, (size_t)n, sizeof *sorted, cmp_float);
+  *p50 = sorted[n / 2];
+  *p95 = sorted[(n * 95) / 100];
+}
+
+/* lua_frames [n]: the frame period and the hooks over the last n frames (at most 1023), median and 95th percentile;
+ * the reply also goes to the log, for hosts that return no replies */
+static void cmd_frames(int argc, const char **argv, cw_reply *r) {
+  int n = argc > 1 ? atoi(argv[1]) : 600;
+  if (n > NRING - 1) n = NRING - 1;
+  if ((uint32_t)n > cwl_st.frames - 1) n = (int)cwl_st.frames - 1;
+  if (n < 2) { cw_reply_error(r, "not enough frames yet"); return; }
+  float p50, p95, h50, h95, f50, f95;
+  ring_stats(ring_period, n, &p50, &p95);
+  ring_stats(ring_hooks, n, &h50, &h95);
+  ring_stats(ring_fixed, n, &f50, &f95);
+  char buf[320];
+  snprintf(buf, sizeof buf, "{\"frames\":%d,\"period_us_p50\":%.1f,\"period_us_p95\":%.1f,\"hooks_us_p50\":%.1f,\"hooks_us_p95\":%.1f,\"fixed_us_p50\":%.1f,\"fixed_us_p95\":%.1f,\"jit_on\":%d,\"jit_compiled\":%d}",
+           n, (double)p50, (double)p95, (double)h50, (double)h95, (double)f50, (double)f95, (int)cwl_st.jit_on, (int)cwl_st.jit_compiled);
+  cw_info("lua_frames %s", buf);
+  cw_reply_printf(r, "%s", buf);
 }
 
 /* lua_src <file> -      forget the source sent for it (the packed file is used again)
@@ -598,14 +648,29 @@ static void jit_fields(void) {
 #endif
 }
 
+/* an error outside any protected call (the player makes none): say it, then stop */
+static int panic(lua_State *L) {
+  const char *m = lua_tostring(L, -1);
+  CW_FATAL("lua: unprotected error: %s", m ? m : "(not a string)");
+  return 0;
+}
+
 static void init(void *user) {
   (void)user;
   static const luaL_Reg libs[] = { { LUA_GNAME, luaopen_base },       { LUA_COLIBNAME, luaopen_coroutine }, { LUA_TABLIBNAME, luaopen_table },
                                    { LUA_STRLIBNAME, luaopen_string }, { LUA_MATHLIBNAME, luaopen_math },    { LUA_UTF8LIBNAME, luaopen_utf8 },
                                    { LUA_DBLIBNAME, luaopen_debug },   { NULL, NULL } };
-  lua_State *L = cwl_L = luaL_newstate();
+#ifdef CWL_NO_ARENA
+  lua_State *L = cwl_L = luaL_newstate(); /* a control build: Lua on the cart's heap, shared with the engine's threads */
+#else
+  lua_State *L = cwl_L = lua_newstate(cwl_arena_alloc, NULL);
+#endif
   if (!L) { cw_error("lua: cannot create a state"); return; }
+  lua_atpanic(L, panic);
   lua_gc(L, LUA_GCSTOP, 0); /* the player steps it (gc_after_frame) */
+#ifdef CWL_GC_GEN
+  gc_mode(true);
+#endif
   for (const luaL_Reg *lib = libs; lib->func; lib++) {
     luaL_requiref(L, lib->name, lib->func, 1);
     lua_pop(L, 1);
@@ -642,6 +707,10 @@ static void init(void *user) {
   cw_debug_f32("host.lua.gc_us_max", &cwl_st.gc_us_max);
   cw_debug_f32("host.lua.gc_us_last", &cwl_st.gc_us_last);
   cw_debug_f32("lua.heap_kb", &cwl_st.heap_kb);
+  cw_debug_f32("lua.arena_kb", &arena_kb);
+  cw_debug_u32("lua.arena_overflow", &arena_overflow);
+  cw_debug_u32("lua.signals", &cwl_signals_live);
+  cw_debug_i32("lua.gc_gen", &gc_gen);
   cw_debug_u32("lua.frames", &cwl_st.frames);
   cw_debug_u32("lua.gc_steps", &cwl_st.gc_steps);
   cw_debug_u32("lua.alloc_frames", &cwl_st.alloc_frames);
@@ -655,7 +724,8 @@ static void init(void *user) {
   cw_debug_i32("lua.jit_bails", &cwl_st.jit_bails);
   cw_debug_i32("host.lua.jit_bytes", &cwl_st.jit_bytes);
   cw_debug_command("lua_jit", "lua_jit [on|off]: the runtime JIT's switch (off: the interpreter alone)", cmd_jit);
-  cw_debug_command("lua_gc", "lua_gc [collect|reset]: the Lua heap; collect runs a full collection, reset clears the longest step", cmd_gc);
+  cw_debug_command("lua_gc", "lua_gc [collect|reset|gen|inc]: the Lua heap; collect runs a full collection, reset clears the longest step, gen and inc switch the collector between generational and incremental", cmd_gc);
+  cw_debug_command("lua_frames", "lua_frames [n]: the frame period and the time in the game's hooks over the last n frames (median, 95th percentile)", cmd_frames);
   cw_debug_command("lua_errors", "lua_errors: how many Lua errors so far, and the last one", cmd_errors);
   inbox = calloc(1, INBOX_CAP);
   cw_debug_bytes("host.lua.inbox", inbox, INBOX_CAP);
@@ -716,6 +786,9 @@ static void render(void *user, double alpha) {
   if (!L) return;
   if (revert_pending) revert();
   uint64_t t0 = cw_profile_now_ns();
+  uint32_t slot = cwl_st.frames % NRING;
+  ring_period[slot] = last_render_ns ? (float)((double)(t0 - last_render_ns) * 1e-3) : 0;
+  last_render_ns = t0;
   if (ref_render != LUA_NOREF) {
     lua_rawgeti(L, LUA_REGISTRYINDEX, ref_render);
     lua_pushnumber(L, alpha);
@@ -728,10 +801,13 @@ static void render(void *user, double alpha) {
   fixed_us = 0;
   cwl_st.lua_us_total += frame_us;
   cwl_st.lua_us_frame = (float)frame_us;
+  ring_hooks[slot] = (float)frame_us;
+  ring_fixed[slot] = us_fixed;
   frame_us = 0;
   cwl_st.frames++;
   error_shown = overlay_on && error_text[0];
   if (error_shown) cwl_overlay_draw("Lua error", error_text, error_note);
+  cwl_signals_frame(L);
   gc_after_frame();
   jit_fields();
 }
