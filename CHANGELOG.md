@@ -3,6 +3,34 @@
 Each release is built on one cartwheel engine release and carries its version plus an iteration number:
 `0.117.8-1` is the first release on engine 0.117.8.
 
+## 0.121.0-1
+
+Built on cartwheel engine 0.121.0 (three.c 0.187.66, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
+
+- One download for each system: `cartwheel-lua-<version>-<system>` (linux-x64, linux-arm64, macos-arm64,
+  macos-x64, windows-x64) holds the `cartwheel-lua` command, the native player, the asset packer, both player
+  carts, the starter template and the docs. Unpack it and run `cartwheel-lua new mygame`; nothing else to install.
+- `cartwheel-lua`: `new`, `run` (the game in a window; every save of a .lua file goes into the running game),
+  `pack` (the .wasc, for any wasmcart host), `export`, `dev` (the dev loop on romdev), `--version`, `help`.
+- A game's release for every platform with no compiler: `cartwheel-lua export --release` writes `<app>-<v>.wasc`,
+  Linux `.tar.gz` and `.AppImage` (x64, arm64), the Windows zip, macOS `.app` zips (arm64, x64; signed ad hoc on a
+  Mac) and the Android APK, from one packed cart.
+- The Android player kit, `cartwheel-lua-android-<v>.zip`: a game's APK is made from it with the Android SDK's build
+  tools and a JDK. It needs Android 13 or later.
+- The starter template is a whole game repository: a CI workflow that packages every platform from one cart and
+  attaches them to a tag's release, checks through romdev, and a check of every package's contents.
+- AGENTS.md: making a game with a coding agent through romdev.
+- wasmcart-native 0.17.1: native games draw correctly on OpenGL, run on a clean machine (Linux with glibc 2.34 or
+  newer and system GL, macOS without Homebrew, Windows without a console window), and the dev loop can drive them.
+- Moves to engine 0.121.0: less main-thread work a frame, terrain layers drawn block-compressed where the device
+  samples BC7, and the shadowless clustered-light programs. New in `cw`: `cw.node3d_object_touched`, three.c's
+  compressed array textures and format queries, and the cull-ahead calls. 2,919 of the engine's 2,983 public
+  functions are bound; `cw_parallel_each` is not, since Lua runs on the main thread only.
+- Packing on Windows twice into the same game (dev then release) works; the dev loop on Linux sees every save,
+  including editors that save by replacing the file.
+- Every release checks that each system's archive and package is there with its hash before it publishes, and
+  that the template pins that very release.
+
 ## 0.117.8-5
 
 Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
