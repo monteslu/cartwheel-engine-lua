@@ -9,7 +9,8 @@
     ],
     "webgpu": true,
     "glOnlyFields": [
-      "cw.pass_builds"
+      "cw.pass_builds",
+      "terrain.bc7_device"
     ],
     "expect": {
       "game.done": 1,
@@ -29,7 +30,8 @@
     ],
     "webgpu": true,
     "glOnlyFields": [
-      "cw.pass_builds"
+      "cw.pass_builds",
+      "terrain.bc7_device"
     ],
     "expect": {
       "shell.screen": 3,
