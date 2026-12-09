@@ -3,6 +3,17 @@
 Each release is built on one cartwheel engine release and carries its version plus an iteration number:
 `0.117.8-1` is the first release on engine 0.117.8.
 
+## 0.117.8-4
+
+Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
+
+- Pirates, an action game of ships, cannonballs, wind and islands, ported from C to Lua (`examples/pirates`), with
+  its C source beside it (`examples/pirates-c`). The two builds give the same game state at every frame checked,
+  with the JIT on or off, and CI builds and checks both. Released as `pirates-0.117.8-4.wasc`.
+- The player gains an `update(dt)` hook (as a C game's fixed update), `cw.getenv`, `cw.app_save_i32`,
+  `cw.t3_mesh_set_material`, and single-precision `cw.sinf`, `cw.cosf`, `cw.acosf` and `cw.expf` for games that
+  must match C bit for bit.
+
 ## 0.117.8-3
 
 Built on cartwheel engine 0.117.8 (three.c 0.187.59, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
