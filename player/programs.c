@@ -34,7 +34,6 @@ static int32_t table_states, built_count, failed_count;
 static double build_us, build_max_us;
 static char built_text[16384]; /* "<state>\n" a build */
 static char build_log[16384];  /* "<state> <gl|wgpu> <ms>\n" a build */
-static uint64_t build_t0;
 
 /* one table from many: each state once (the first table that has it wins: they were all generated for this
  * engine release from the same sources, so two tables' programs for a state are the same program) */
@@ -72,8 +71,9 @@ static const t3_gen_table *merge(const t3_gen_table *const *tables, int n) {
   return out;
 }
 
-#ifdef CWL_BUILDER
+#ifdef CWL_BUILDER /* (a cart: natively the player has the tables alone) */
 extern void (*t3_builder_hook)(const char *state, int wgpu, int phase, const char *err);
+static uint64_t build_t0;
 static void on_build(const char *state, int wgpu, int phase, const char *err) {
   if (phase == 0) { build_t0 = cw_profile_now_ns(); return; }
   double us = (double)(cw_profile_now_ns() - build_t0) / 1000.0;

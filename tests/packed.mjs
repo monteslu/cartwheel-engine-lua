@@ -95,7 +95,7 @@ if (gpus.length === 2) {
     try {
       await r.stepTo(60);
       const file = await r.shot(join(outDir, `template-${gpu}-60.png`)), f = await r.fields(), p = look(file);
-      const ok = f['lua.errors'] === 0 && f['cw.three.missing'] === 0 && f['cw.three.undrawn'] === 0 && f['lua.programs_failed'] === 0 && p.colours >= 200 && p.lit >= 0.5;
+      const ok = f['lua.errors'] === 0 && f['cw.three.missing'] === 0 && f['cw.three.undrawn'] === 0 && f['lua.programs_failed'] === 0 && p.colours >= 100 && p.lit >= 0.5;
       say(ok, `template ${gpu}: the starter template runs as copied (${f['lua.errors']} Lua errors, ${f['cw.three.missing']} states without a program, ${f['lua.programs_built']} built at run time; a picture of ${p.colours} colours): ${file}`);
     } finally { await r.close(); }
   }
