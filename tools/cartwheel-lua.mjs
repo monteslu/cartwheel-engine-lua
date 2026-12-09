@@ -33,7 +33,8 @@ const HELP = {
     --gl          draw with OpenGL ES instead of WebGPU (Vulkan, Metal or D3D12)
     --headless    no window (SDL's offscreen driver), no sound
     --frames <n>  run n frames, save the last (--shot, default <dir>/build/run-<n>.ppm) and exit: a check that the
-                  game starts. No dev loop. Exit 0: drawn; 3: the player found no GPU to draw with; 1: anything else`,
+                  game starts. No dev loop. Exit 0: drawn; 3: the player started the game but drew no frame (no GPU device
+                  it can use: a server, a virtual machine); 1: the game failed, or the player did not start it`,
   pack: `${NAME} pack <dir> [--release] [-o <file.wasc>] [...]
   Packs the game into one .wasc file: build/<app>.wasc in the game's directory. A .wasc runs in any wasmcart host:
   a browser, Node, the native players, RetroArch. Without --release: the dev player (a Lua error shows on screen)
@@ -154,7 +155,8 @@ async function run() {
     };
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
-    timers.push(setTimeout(() => stop(`no frame ${n} after 300 s: stopped`), 300000));
+    const wait = 60 + Math.ceil(n / 10); // seconds: a slow software renderer draws 10 frames a second
+    timers.push(setTimeout(() => stop(`no frame ${n} after ${wait} s: stopped`), wait * 1000));
     const code = await new Promise((res) => {
       child.on('error', (e) => { log += `\ncannot start ${playerExe}: ${e.message}`; res(-1); });
       child.on('close', (c, sig) => res(c ?? sig));
@@ -169,9 +171,12 @@ async function run() {
     }
     console.error(log.slice(-3000));
     if (note) console.error(note);
-    // the player could not get a GPU device (a machine with no GPU, no driver, or a display-less server)
-    if (/no (suitable )?(gpu )?adapter|requestAdapter|failed to create (the )?(wgpu|webgpu|gl|egl|opengl)|could not (create|initiali[sz]e) (an? )?(egl|gl|opengl|gpu)|eglInitialize|no available video device|SDL_CreateWindow|No EGL|Couldn't find matching (EGL|GLX)/i.test(log)) {
-      fail(`the player found no GPU to draw ${gpu} with on this machine (exit ${code}): the game was packed and the player started; ${gpu === 'gl' ? 'try without --gl' : 'try --gl'}`, 3);
+    if (luaErr) fail(`${app} failed: ${luaErr[0].trim()}`);
+    // the player loaded the game and drew nothing: no device to draw with (a machine with no GPU or driver, a
+    // display-less server), the message is the player's or its driver's
+    const started = /wasmcart: (loaded|running) /.test(log);
+    if (started || /no (suitable )?(gpu )?adapter|requestAdapter|failed to create (the )?(wgpu|webgpu|gl|egl|opengl)|could not (create|initiali[sz]e) (an? )?(egl|gl|opengl|gpu)|eglInitialize|no available video device|SDL_CreateWindow|No EGL|Couldn't find matching (EGL|GLX)/i.test(log)) {
+      fail(`the player ${started ? 'started the game but drew no frame' : 'found no GPU'} on ${gpu} (exit ${code}): no device it can draw with on this machine? ${gpu === 'gl' ? 'try without --gl' : 'try --gl'}`, 3);
     }
     fail(`the player ended (exit ${code}) before frame ${n} was saved: its log is above`);
   }

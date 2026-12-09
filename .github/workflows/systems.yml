@@ -11,8 +11,9 @@
 #   Linux      `run --frames` draws: Mesa's software renderers (llvmpipe for GL, lavapipe for WebGPU) stand in for a
 #              GPU, so the game's frames are drawn and saved, on both backends
 #   macOS, Windows   whether the runner gives the player a device at all is the runner's: `run --frames` must end
-#              with 0 (drawn) or 3 (the player found no GPU), never anything else; the log says which. A real window
-#              and the dev loop on a desktop are not shown here
+#              with 0 (drawn) or 3 (the player loaded the game and drew no frame: no device), never 1 (the game failed,
+#              or the player did not start it); the log says which. A real window and the dev loop on a desktop are
+#              not shown here
 name: Systems
 
 on:
