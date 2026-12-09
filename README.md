@@ -110,6 +110,18 @@ node tools/pack.mjs mygame --release   # the cart to ship: the optimized player,
 ```
 
 A `.wasc` runs in any [wasmcart](https://github.com/wasmcart/wasmcart) host: a browser, RetroArch, a phone.
+
+Give the cart its art before you ship it: launchers show a cart's own pictures, and a cart without them is a blank
+tile. Put an icon, a cover, 3 to 6 screenshots of real play, a background, a logo and the title screen in the game's
+`art/` directory (`templates/starter/art/README.md` lists the files and sizes; wasmcart's
+[art guide](https://github.com/wasmcart/wasmcart/blob/main/docs/art.md) says what each is), and set `art = art`,
+`title`, `description` and `author` in `project.cwproj`. Every pack then carries them, and
+
+```sh
+npx wasmcart check mygame/build/mygame.wasc
+```
+
+says what the cart still lacks.
 For a native program of it:
 
 ```sh

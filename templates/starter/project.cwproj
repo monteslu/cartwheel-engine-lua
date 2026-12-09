@@ -4,6 +4,8 @@ app = mygame
 main_scene = main.cwscene
 version = 0.1.0
 app_id = org.example.mygame
+# what launchers show: the game's name as people read it, a sentence or two about it, who made it
+# title = "My Game"
 description = "What the game is, in a sentence or two."
 # author = "Your Name"
 # The input map: actions the game asks for by name. Movement binds the stick and the d-pad (some pads have no
@@ -17,5 +19,5 @@ render.width = 960
 render.height = 540
 render.msaa = 4
 render.vsync = true
-# the cart's pictures for launchers: a directory with icon.png, cover.png, screenshot1.png, ...
-# art = art
+# the cart's pictures for launchers: the directory every pack takes them from (art/README.md lists the files to make)
+art = art

@@ -38,6 +38,7 @@ tools archive; the player carts and native players when they are first needed) i
 | `main.cwscene` | the world: nodes and their properties |
 | `project.cwproj` | `app` (the name of the cart and the packages), `name`, `version`, `app_id`, the input map |
 | `roots.txt` | what ships: every `.lua` file and the main scene (the packer follows what a scene refers to) |
+| `art/` | the cart's pictures for launchers: icon, cover, screenshots, background, logo, title (its README lists them) |
 | `cartwheel-lua.lock` | the cartwheel-lua release the game is built with |
 | `scripts/cwl.mjs` | runs that release's tools: `pack`, `dev`, `export-native` |
 | `scripts/package.mjs` | the release packages, as CI makes them |
@@ -46,6 +47,18 @@ tools archive; the player carts and native players when they are first needed) i
 The engine's calls are the table `cw` (`cw_node_get` in the engine's C documentation is `cw.node_get`); the API
 reference is in the cartwheel-lua release (`cartwheel-lua-api-docs-<version>.zip`, or `docs/api/` in its
 repository).
+
+## Cart art
+
+Launchers show the pictures a cart carries, and a cart without them is a blank tile. Before a release, fill `art/`
+([art/README.md](art/README.md) lists the files and sizes; wasmcart's
+[art guide](https://github.com/wasmcart/wasmcart/blob/main/docs/art.md) says what each is) and set `title`,
+`description` and `author` in `project.cwproj`. Every pack carries them. Then:
+
+```sh
+node scripts/cwl.mjs pack . --release     # build/<app>.wasc
+npx wasmcart check build/<app>.wasc      # what the cart still lacks
+```
 
 ## Releases
 

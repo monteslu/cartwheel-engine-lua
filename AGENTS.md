@@ -74,6 +74,7 @@ The same, by hand: load the cart `cartwheel-lua pack mygame` wrote and drive it.
 | `main.lua` | the game: the global functions `init()` (once), `fixed_update(dt)` (one tick, 60 a second: all game logic) and `render(alpha)` (one drawn frame: the HUD). Other `.lua` files are modules it `require`s |
 | `main.cwscene` | the world: nodes and their properties (camera, lights, bodies, models) |
 | `project.cwproj` | `name` (what people read), `app` (the cart's name), the input map (`input.<action> = key:..., pad:..., axis:...`), render size |
+| `art/` | the cart's pictures for launchers, named by `art = art` in `project.cwproj` (section 9) |
 | `roots.txt` | what ships: `main.lua`, every other `.lua` file, the main scene; the packer follows what a scene refers to |
 | `build/` | what `pack` and `dev` write (not part of the game) |
 
@@ -148,3 +149,45 @@ cartwheel-lua export mygame            # a native game folder for this system (-
 
 A `.wasc` runs in any wasmcart host: a browser, Node, the native players, RetroArch. `cartwheel-lua help <command>`
 gives each command's options.
+
+## 9. Cart art (launchers)
+
+A cart carries its own pictures, and launchers (play.wasmcart.org, ES-DE, RetroArch, a player's library) show them
+before the game runs. A cart without them is a blank tile: a game is not done until its cart has them, with a
+`title`, a `description` and an `author`. In `project.cwproj`:
+
+```
+art = art
+title = "Sunlit Isles"
+description = "Sail, trade and fight across a sunlit archipelago."
+author = "Your Name"
+```
+
+`art` is a directory relative to the game. `cartwheel-lua pack` (and `dev` and `export`, which pack) puts its pictures
+under `art/` in the `.wasc` and writes the manifest's `art`, `title`, `description` and `author`. The pictures sit
+outside the assets: the game never loads them. A game made from `templates/starter` has the key set and an `art/`
+holding a README of what to make:
+
+| file in `art/` | shape | size |
+|---|---|---|
+| `icon.png` | square, no text, the subject in the centre 80% circle | 512 x 512 (256 at least) |
+| `cover.png` or `.jpg` | portrait 2:3, the game's name on it, large | 600 x 900 or more |
+| `screenshot-1.png` ... (3 to 6) | real play | 1920 x 1080 |
+| `background.jpg` | 16:9 key art, no text, a calm area for the logo | 1920 x 1080 |
+| `logo.png` | the game's name, transparent, wider than tall | 1280 wide or more |
+| `title.png` | the title screen as the game shows it | 1920 x 1080 |
+
+- Screenshots and the title screen are frames of the running game, never mock-ups: romdev's `frame` `{op: 'screenshot', path: '<abs>/art/screenshot-1.png'}` (section 2), at 1920 x 1080 (`loadMedia` with `preferredSize: {width: 1920, height: 1080}`). Pick moments of real
+  play, with no debug text.
+- Label each screenshot in `art/art.json` (`{"screenshots":[{"path":"screenshot-1.png","label":"..."}]}`); with an
+  `art.json`, name every file in it (it replaces the lookup by file name).
+- Icon, cover, background and logo are drawn or rendered from the game's own models, palette and font.
+- Never commit a placeholder into `art/`: whatever is there ships. A file that is not a PNG or JPEG stops the pack.
+
+```sh
+cartwheel-lua pack mygame --release
+npx wasmcart check mygame/build/mygame.wasc    # what the cart lacks; --strict exits 1
+```
+
+It is done when that prints no `[ ]` or `[!]` line and you have looked at the cover (the name on it) and the background
+(no text). What each picture is for: wasmcart's [art guide](https://github.com/wasmcart/wasmcart/blob/main/docs/art.md).

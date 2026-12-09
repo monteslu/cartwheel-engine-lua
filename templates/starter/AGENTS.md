@@ -93,7 +93,44 @@ CI (`.github/workflows/ci.yml`) cannot run romdev (no GPU); it packages the cart
 Linux packages headless on Mesa's software drivers (`tests/launch.mjs`), checks every package carries the released
 cart (`tests/contents.mjs`), and installs the APK on an emulator. Run `node tests/check.mjs` before you push.
 
-## 5. Releases
+## 5. Cart art (launchers)
+
+The cart carries its own pictures, and launchers (play.wasmcart.org, ES-DE, RetroArch, a player's library) show them
+before the game runs. A cart without them is a blank tile: the game is not done until its cart has them, with a
+`title`, a `description` and an `author`.
+
+`project.cwproj` has `art = art`: every pack (the dev loop's, the checks', a release's) puts the pictures in `art/`
+under `art/` in the `.wasc` and writes the manifest's `art`, with `title`, `description` and `author` from the same
+file (set all three; `name` is not the title). The pictures sit outside the assets: the game never loads them.
+`art/` ships with a README only. Make:
+
+| file in `art/` | shape | size |
+|---|---|---|
+| `icon.png` | square, no text, the subject in the centre 80% circle | 512 x 512 (256 at least) |
+| `cover.png` or `.jpg` | portrait 2:3, the game's name on it, large | 600 x 900 or more |
+| `screenshot-1.png` ... (3 to 6) | real play | 1920 x 1080 |
+| `background.jpg` | 16:9 key art, no text, a calm area for the logo | 1920 x 1080 |
+| `logo.png` | the game's name, transparent, wider than tall | 1280 wide or more |
+| `title.png` | the title screen as the game shows it | 1920 x 1080 |
+
+- Screenshots and the title screen are frames of the running game, never mock-ups: romdev's `frame` `{op: 'screenshot', path: '<abs>/art/screenshot-1.png'}`, or `shot <file>` typed into a running dev loop. Take them at 1920 x 1080 (`loadMedia` with `preferredSize: {width: 1920, height: 1080}`). Pick moments of real
+  play, with no debug text.
+- Label each screenshot in `art/art.json` (`{"screenshots":[{"path":"screenshot-1.png","label":"..."}]}`); with an
+  `art.json`, name every file in it (it replaces the lookup by file name).
+- Icon, cover, background and logo are drawn or rendered from the game's own models, palette and font.
+- Never commit a placeholder into `art/`: whatever is there ships. A file that is not a PNG or JPEG stops the pack.
+
+Check the cart a release ships, then look at the cover (the name on it) and the background (no text) yourself:
+
+```sh
+node scripts/cwl.mjs pack . --release     # build/<app>.wasc
+npx wasmcart check build/<app>.wasc      # what the cart lacks (art, title, description, author); --strict exits 1
+```
+
+It is done when that prints no `[ ]` or `[!]` line. What each picture is for: wasmcart's
+[art guide](https://github.com/wasmcart/wasmcart/blob/main/docs/art.md).
+
+## 6. Releases
 
 Set `version` in `project.cwproj`, commit, `./release.sh v<version>`. CI attaches the cart and the packages to the
 GitHub release (README, "Releases"). To take a newer cartwheel-lua, change `cartwheel-lua.lock` and run the checks.
