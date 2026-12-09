@@ -43,7 +43,12 @@ const HELP = {
   export: `${NAME} export <dir | game.wasc> [--target <t>[,<t>...] | all] [-o <dir>] [--zip] [...]
   A standalone native game folder: the release cart, the native player and a launcher. The default target is this
   system; others are downloaded once. A directory is packed with --release first. Every option of
-  tools/export-native.mjs passes through.`,
+  tools/export-native.mjs passes through.
+    --release     every package a game's GitHub release attaches, into -o (default release/ beside the cart):
+                  <app>-<v>.wasc, Linux .tar.gz and .AppImage (x64, arm64), Windows .zip, macOS .app zips (arm64,
+                  x64; signed ad hoc on a Mac), the Android .apk (needs the Android SDK's build tools and a JDK).
+                  --target picks some of them: wasc, linux-x64, linux-arm64, windows-x64, macos-arm64, macos-x64,
+                  android-arm64`,
   dev: `${NAME} dev <dir> [--gpu gl|webgpu] [--play] [--shots <dir>] [--json] [...]
   The dev loop on a romdev server (ROMDEV_URL, default http://127.0.0.1:7331) instead of a window: what a coding
   agent uses (AGENTS.md). Every option of tools/dev.mjs passes through.`,
@@ -56,7 +61,8 @@ function usage() {
   ${NAME} new <dir>              a new game from the starter template
   ${NAME} run <dir>              play it in a window; saves of its .lua files go into the running game
   ${NAME} pack <dir> [--release] its .wasc cart, for any wasmcart host (browser, native players, RetroArch)
-  ${NAME} export <dir> [--target <t>|all]   a standalone native game folder (Linux, macOS, Windows)
+  ${NAME} export <dir> [--target <t>|all]   a standalone native game folder (Linux, macOS, Windows);
+                                 --release: every package of a release, Android too
   ${NAME} dev <dir>              the dev loop on a romdev server (for coding agents: AGENTS.md)
   ${NAME} --version
   ${NAME} help <command>         a command's options
