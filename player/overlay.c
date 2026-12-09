@@ -1,6 +1,6 @@
 /* The error panel: a Lua error on screen, in a dev cart, until the next reload that works (main.c says when).
  *
- * A dark opaque band across the top with the message in near-white on it (a contrast of about 16:1, measured by
+ * A dark opaque band across the top with the message in near-white on it (a contrast of 17:1, measured by
  * tests/devloop.mjs from the picture; the floor is 4.5:1), text at 3.2% of the canvas height (the engine's floor
  * for body text is 2.4%). It appears and stays still: nothing in it moves, pulses or blinks. */
 #include <stdio.h>

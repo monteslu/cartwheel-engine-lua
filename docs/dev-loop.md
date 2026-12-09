@@ -70,7 +70,7 @@ A reload is all or nothing. Nothing an error touches stops the game:
 
 Each is written to the log with its file and line (`lua: main.lua:214: attempt to index a nil value`, then the
 traceback) and comes back to `dev.mjs`. A dev cart also shows it on screen: a still, dark panel across the top
-with the message in white (contrast about 16:1). It stays until the next save that works; `lua_overlay off`
+with the message in white (contrast 17:1). It stays until the next save that works; `lua_overlay off`
 hides it. A release cart only logs.
 
 ## Release
