@@ -91,7 +91,11 @@ static void *large_take(size_t n) {
     if (r->size < n) continue;
     if (r->size - n >= ALIGN) {
       range *rest = (range *)((char *)r + n);
+#ifdef CWL_ARENA_CONTROL /* a deliberate fault for scripts/test-arena.sh: the rest keeps the whole size */
+      rest->size = r->size;
+#else
       rest->size = r->size - n;
+#endif
       rest->next = r->next;
       *at = rest;
     } else *at = r->next;
