@@ -6,6 +6,8 @@
 // Checks that need no GPU (`static` runs them all):
 //   rules     the C rules tests; the Lua rules print the C rules' lines over random games; the move tree counted
 //             and timed in both; control: one rule changed (tests/rules.mjs)
+//   search    the Lua rules under the engine's search beside the C rules: the player's search binding, the same
+//             move after the same positions, every rule compiled, the time held under a bound; controls (tests/search.mjs)
 //   prompts   no text names a button (the SDK's check-prompts over each build's sources); control: a file that does
 //   contrast-selftest   the contrast measurement on drawn frames, with its controls
 // Checks through romdev (ROMDEV_URL), each for the build(s) asked, on GL and on WebGPU (`gpu` runs them all):
@@ -39,6 +41,7 @@ const each = (script, extra = []) => { for (const b of builds) node([script, ...
 
 const CHECKS = {
   rules: () => node(['tests/rules.mjs', '--json', 'out/rules.json']),
+  search: () => node(['tests/search.mjs', '--json', 'out/search.json']),
   prompts() {
     const tool = join(SDK, 'tools/check-prompts.mjs');
     // the tool reads the string literals of C files: the Lua files are handed to it under a .c name (a Lua string in
@@ -96,11 +99,11 @@ const CHECKS = {
     }
   },
 };
-const GROUPS = { static: ['rules', 'prompts', 'contrast-selftest'], gpu: ['identity', 'gates', 'play', 'moves', 'contrast', 'flash', 'grounding', 'text'] };
+const GROUPS = { static: ['rules', 'search', 'prompts', 'contrast-selftest'], gpu: ['identity', 'gates', 'play', 'moves', 'contrast', 'flash', 'grounding', 'text'] };
 const list = (names.length ? names : ['static', 'gpu']).flatMap((n) => GROUPS[n] || [n]);
 for (const n of list) {
   if (!CHECKS[n]) { console.error(`unknown check ${n} (${Object.keys(CHECKS).join(', ')}; groups: static, gpu)`); process.exit(2); }
-  console.log(`== ${n} (${n in { rules: 1, 'contrast-selftest': 1, identity: 1 } ? 'both builds' : builds.join(', ')}) ==`);
+  console.log(`== ${n} (${n in { rules: 1, search: 1, 'contrast-selftest': 1, identity: 1 } ? 'both builds' : builds.join(', ')}) ==`);
   CHECKS[n]();
 }
 console.log(failed ? `${failed} check(s) FAILED` : 'all checks passed');

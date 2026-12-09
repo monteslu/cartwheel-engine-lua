@@ -30,6 +30,7 @@ engine_tables >/dev/null # the program tables the prebuilt player links
 three_src >/dev/null     # three.c (its runtime program builder), quickjs-ng and three.js
 luac=$(luac_wasm) # a release packs bytecode
 luarun_wasm >/dev/null # the plain interpreter the checks that need no GPU run a game's rules with
+searchbench_wasm >/dev/null # the engine's search over Lua rules with no GPU (tools/searchbench.mjs)
 api_json >/dev/null
 node "$ROOT/tools/gen-bindings.mjs" --check >/dev/null || { node "$ROOT/tools/gen-bindings.mjs" --check; exit 1; }
 st=$(starter)

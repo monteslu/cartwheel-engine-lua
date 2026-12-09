@@ -2,5 +2,9 @@
   "rules": {
     "perft_ratio_max": 60,
     "note": "tests/rules.mjs: the Lua rules' move tree time over the C rules', the plain interpreter in WebAssembly under Node against a native C program. Measured about 12 on the machine it was written on; the bound is loose on purpose (two different runtimes on a shared CI machine) and catches a rules port or a Lua build gone several times slower."
+  },
+  "search": {
+    "step_ratio_max": 2.8,
+    "note": "tests/search.mjs: the time of a search with the Lua rules over the same search with the C rules, both in one WebAssembly program under Node (tools/searchbench), the worst of four positions at the Normal level. Measured 1.8 to 2.2 on the machine it was written on (1.3 to 1.5 at the Hard level, whose positions are searched deeper), 3.2 to 4.6 with the JIT refused, 4 to 6 before the player's search binding and the JIT's bit operations. The bound sits between the two: it catches the JIT no longer compiling the rules, or the binding going back to a protected call a callback."
   }
 }

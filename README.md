@@ -104,7 +104,8 @@ of it.
 | `examples/glowyard/` | a second game, of Lua and a scene file alone, with surfaces and lights the starter game has none of |
 | `patches/three.c/` | three.c's runtime program builder made to load the engine's shading parts, build shadow casters, and say what it built |
 | `scripts/release.mjs`, `.github/workflows/` | a release's rules, files and notes; the CI and release workflows |
-| `patches/lua-wasm-jit/` | what the JIT needs inside a threaded cart (its modules import shared memory), and `math.fround` computed inline by compiled code, with its test and must-fail builds |
+| `patches/lua-wasm-jit/` | what the JIT needs inside a threaded cart (its modules import shared memory); `math.fround` computed inline by compiled code; shifts inline, bitwise operations kept in locals by specialized code and integer `for` loops prepared inline (a game's rules are made of them); the time compiling takes, for the player's debug fields; each with its test and must-fail builds |
+| `player/search.c` | the engine's game-tree search over rules written in Lua, bound by hand: a state can be a Lua table, and a call from the search into a rule is a plain call out of stack slots (16 ns where the generated shape took 45) |
 | `examples/lanterntrail/` | the starter game, Lantern Trail, in Lua, with the starter's checks |
 | `examples/bench/` | the binding benchmarks: the same loops in Lua and in C |
 | `examples/bindtest/` | the binding test: calls from every header family, in Lua and in C |
@@ -115,6 +116,8 @@ of it.
 | `examples/pirates/` | the action example: Pirates, a naval game for four (ships, cannon fire, cargo, AI captains that sail by the wind), in Lua, a source port of the C game beside it; `tests/` is the C game's own checks, one set for both builds (`node examples/pirates/tests/run.mjs [check ...] [--build lua\|c]`) |
 | `examples/pirates-c/` | the same game in C, its sources as more-cartwheel-examples has them at the commit in `examples/pirates/assets.lock` (the assets are fetched from there), built against this repository's engine release; `timed/bench.c` adds the timed hooks and the `pirates_bench` request the Lua port has too |
 | `tools/pirates-hash.mjs`, `tools/pirates-bench.mjs`, `tools/pairs.mjs` | the two builds' state at the same frames under one pad schedule; each piece of the game timed an object in both; a paired A/B timing log read back |
+| `tools/searchbench.mjs`, `tools/searchbench/` | what the engine's search costs over rules in Lua, piece by piece, beside the same rules in C, with no GPU: the player's Lua with the JIT, the engine's own search and `player/search.c` as one program under Node (`bench.lua`: a call from C into Lua four ways, each rule by itself, a search a step at a time, what the JIT compiled; `check.lua`: the binding's own checks) |
+| `tools/allocs.mjs` | which lines of a running game allocate, and which frames are long and why (functions compiled in them, the collector's step), through the romdev server |
 | `tools/dev.mjs` | the dev loop: run a game and keep it in step with its files as they are saved ([docs/dev-loop.md](docs/dev-loop.md)) |
 | `tools/` | `probe.mjs`, `measure.mjs`, `bench.mjs`, `dev-measure.mjs`: runs through the romdev server; `luac.mjs`: Lua source to bytecode for a release pack |
 | `patches/wasmcart-native/` | the request file a running native player follows (`--debug-file`), for the dev loop there; `scripts/native-player.sh` builds a player with it |
@@ -161,6 +164,31 @@ engine source the program tables come from, three.c's when the engine moved it),
 `node tools/bindgen/scan-symbols.mjs`, `node tools/gen-bindings.mjs`, then `node tests/coverage.mjs`: it names every
 new function that is neither bound nor listed.
 
+## Rules under the engine's search
+
+A computer seat that thinks with the engine's game-tree search (`cw.search_*`) calls the game's rules tens of
+thousands of times a tick, so this is where a board game in Lua spends its frame. What the example does
+(`examples/tramontane/rules.lua`, `boardkit/bk_cpu.lua`), and what each step was worth there (a Hard seat's thinking
+tick: 11.0 ms before, 3.3 ms after, the C game's 1.8 ms):
+
+- Hand `cw.search_new` the rules table itself, with `new_state`: a state is then a Lua table, moves and scores come
+  back in tables the player owns, and a call from the search into a rule costs 16 ns (the generated shape, with a
+  wrapper that looked the state up by a block's address, cost 45 ns and the wrapper).
+- Keep the tables the rules read as arrays with no holes (index from 1, every slot filled): compiled code reads an
+  array slot in 2 to 3 ns and calls a helper for anything else. Fold two lookups into one where a table can hold the
+  answer (a reach list as bits, with its count in the high bits).
+- Shifts, `&`, `|` and `~` on integers are a nanosecond or two in compiled code, so squares as bits of one integer
+  beat a table of squares. `#t` and a call to another Lua function are 6 to 9 ns each: keep them out of the innermost
+  loop.
+- List the search's moves already in priority order and give it no `priority`: the search then asks nothing per
+  move (`rules.lua`'s `search_moves`; the order is checked against a sort by `priority` at every position of 200
+  games).
+
+`node tools/searchbench.mjs` times all of it beside the C rules with no GPU; `node examples/tramontane/tests/search.mjs`
+is the check that holds it (the same move after the same positions as C, every rule compiled, the time under a
+bound, each with its control). `node tools/allocs.mjs <cart>` names the lines of a running game that allocate and
+the frames that are long.
+
 ## The same run every time
 
 A run of a Lua game repeats exactly, on every host and backend:
@@ -172,8 +200,9 @@ A run of a Lua game repeats exactly, on every host and backend:
 - The string hash seed, `math.random`'s seed and `table.sort`'s pivot are fixed.
 - `math.fround(x)` is `x` as the nearest 32-bit float. A game that must match C code holding floats rounds with
   it at every operation; compiled code does that inline, without a call.
-- The collector runs only in a step after a frame that allocated (incremental by default; `-DCWL_GC_GEN=ON` or the
-  debug request `lua_gc gen` makes it generational).
+- The collector runs only in a step after a frame that allocated (what the game's code holds: the Lua stack growing
+  back after a step is not counted, or one allocation would ask for a step every frame from then on). It is
+  incremental by default; `-DCWL_GC_GEN=ON` or the debug request `lua_gc gen` makes it generational.
 
 ## License
 

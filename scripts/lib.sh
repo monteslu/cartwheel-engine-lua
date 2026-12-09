@@ -197,3 +197,40 @@ pirates_assets() {
   fi
   echo "$d"
 }
+
+# searchbench_wasm: tools/searchbench (what a call from the engine's search into Lua rules costs, with no GPU): the
+# player's Lua with the JIT, the engine's search out of the SDK's library (or the search.c named by CWL_SEARCH_SRC, with
+# its header's directory in CWL_SEARCH_INC: an engine change tried before a release has it), player/search.c and
+# Tramontane's C rules, as build/tools/searchbench.wasm, which tools/searchbench.mjs runs under Node
+searchbench_wasm() {
+  local lua out="$ROOT/build/tools/searchbench${CWL_SEARCH_SRC:+-engine}.wasm" sdk="$SDKS/cart-wgpu" f srcs=() exports=() n work
+  local cc="$SDKS/cart-wgpu/deps/wasi-sdk/bin/clang" ar="$SDKS/cart-wgpu/deps/wasi-sdk/bin/ar" tm="$ROOT/examples/tramontane-c"
+  lua="$(lua_src)"
+  # (built again when any of its sources is newer, or when a changed JIT or search is tried)
+  if [ -f "$out" ] && [ -z "${CWL_SEARCH_SRC:-}${CWL_LJIT_SRC:-}${SB_CFLAGS:-}" ]; then
+    local stale=0
+    for f in "$ROOT"/tools/searchbench/*.[ch] "$ROOT/player/search.c" "$lua/runtime/jit/ljit.c" "$lua/.version" "$lua/.patches" "$tm/src/rules.c" "$sdk/.version" "$ROOT/scripts/lib.sh"; do
+      [ "$f" -nt "$out" ] && stale=1
+    done
+    [ $stale -eq 0 ] && { echo "$out"; return 0; }
+  fi
+  work="$ROOT/build/tools/searchbench.o"
+  mkdir -p "$work"
+  for f in lapi lcode lctype ldebug ldo ldump lfunc lgc llex lmem lobject lopcodes lparser lstate lstring ltable ltm lundump lvm lzio lauxlib \
+           lbaselib ltablib lstrlib lmathlib lutf8lib ldblib; do
+    srcs+=("$lua/vendor/lua/src/$f.c")
+  done
+  local ljit="${CWL_LJIT_SRC:-$lua/runtime/jit/ljit.c}" # (CWL_LJIT_SRC: a changed JIT tried before it is a patch)
+  srcs+=("$ljit")
+  for n in $(grep -oE '^JIT_EXPORT .*luaJ_h_[a-z0-9_]+ *\(' "$ljit" | grep -oE 'luaJ_h_[a-z0-9_]+'); do exports+=("-Wl,--export=$n"); done
+  local search=("$work/search.c.obj") inc=()
+  if [ -n "${CWL_SEARCH_SRC:-}" ]; then search=("$CWL_SEARCH_SRC"); inc=(-I"${CWL_SEARCH_INC:?CWL_SEARCH_INC: the directory holding cartwheel/search.h}" -DSB_ENGINE_SEARCH=1)
+  else ( cd "$work" && "$ar" x "$sdk/lib/nolto/libcartwheel.a" search.c.obj ); fi
+  ( cd "$work" && "$ar" x "$sdk/lib/nolto/libcartwheel.a" misc.c.obj dmath.c.obj )
+  "$cc" --target=wasm32-wasip1-threads -pthread -O3 -DNDEBUG -mllvm -wasm-enable-sjlj -DLJIT -DLUAJ_SHARED_MEMORY -include "$ROOT/player/luacart.h" \
+    -ffp-contract=off -fno-fast-math -w -DCWL_SEARCH_STANDALONE -DSB_HAVE_BINDING ${SB_CFLAGS:-} \
+    "${inc[@]}" -I"$lua/vendor/lua/src" -I"$lua/runtime/jit" -I"$sdk/include" -I"$tm" -I"$tm/src" -I"$ROOT/tools/searchbench" -I"$ROOT/player" \
+    "$ROOT/tools/searchbench/main.c" "$ROOT/tools/searchbench/stubs.c" "$ROOT/player/search.c" "${srcs[@]}" "$tm/src/rules.c" "$tm/boardkit/bk_game.c" "${search[@]}" "$work/misc.c.obj" "$work/dmath.c.obj" \
+    -lsetjmp -Wl,--import-memory,--export-memory,--max-memory=1073741824 -Wl,--export-table -Wl,--growable-table "${exports[@]}" -o "$out"
+  echo "$out"
+}
