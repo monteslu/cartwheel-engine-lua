@@ -20,7 +20,7 @@
 //   --once          leave after the first reload (or error): for scripts
 //
 // While it runs it reads requests on stdin, one a line: `step <n>`, `shot <file>`, `cmd <debug request>`,
-// `push` (send every file again), `quit`.
+// `fields [prefix ...]` (the debug fields, those whose names start so), `push` (send every file again), `quit`.
 //
 // What it sends: the .lua files under the game directory that the cart packs (others, like a variant's extra
 // file, are left alone unless they are created while it runs), each as it is on disk when it changes. A file
@@ -134,7 +134,7 @@ if (stale.length) await serial(() => push(stale, performance.now()));
 
 // ---- watch
 let pending = new Set(), timer = null, first = 0;
-const watcher = watch(ROOT, { recursive: true }, (_ev, file) => {
+function changed(file) {
   if (!file || !file.endsWith('.lua')) return;
   const name = file.split(sep).join('/');
   if (name.split('/').slice(0, -1).some((part) => SKIP.test(part))) return;
@@ -150,7 +150,27 @@ const watcher = watch(ROOT, { recursive: true }, (_ev, file) => {
     pending = new Set();
     serial(() => push(names, since)).catch((e) => { console.error(e.message); quit(1); });
   }, 20);
-});
+}
+// Linux: one watch per directory. Node's recursive watch there watches each file, and loses a file an editor
+// saves by writing a new one and renaming it over the old (the next saves were never seen); a directory's watch
+// sees every file in it, replaced or not. macOS and Windows watch a tree natively.
+const watchers = new Map();
+function watchDir(rel) {
+  if (watchers.has(rel)) return;
+  let w;
+  try {
+    w = watch(rel ? join(ROOT, rel) : ROOT, (_ev, f) => {
+      if (!f) return;
+      const p = rel ? `${rel}/${f}` : String(f);
+      if (!SKIP.test(String(f))) { try { if (statSync(join(ROOT, p)).isDirectory()) { watchDir(p); return; } } catch { /* gone */ } }
+      changed(p);
+    });
+  } catch { return; } // a directory gone already
+  watchers.set(rel, w);
+  for (const e of readdirSync(rel ? join(ROOT, rel) : ROOT, { withFileTypes: true })) if (e.isDirectory() && !SKIP.test(e.name)) watchDir(rel ? `${rel}/${e.name}` : e.name);
+}
+if (process.platform === 'linux') watchDir('');
+else watchers.set('', watch(ROOT, { recursive: true }, (_ev, file) => changed(file)));
 
 // ---- real time on romdev
 let playing = has('play') && host.name === 'romdev';
@@ -168,7 +188,7 @@ async function quit(code = 0) {
   if (quitting) return;
   quitting = true;
   playing = false;
-  watcher.close();
+  for (const w of watchers.values()) w.close();
   await chain.catch(() => {});
   await host.close().catch(() => {});
   say('exit', {}, 'stopped');
@@ -183,8 +203,13 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       if (verb === 'step') { await host.step(+arg || 1); say('step', { frame: host.frame }, `frame ${host.frame ?? ''}`); }
       else if (verb === 'shot') say('shot', { shot: await host.shot(arg) }, `shot ${arg}`);
       else if (verb === 'cmd') { const reply = await host.command(arg); say('reply', { reply }, JSON.stringify(reply)); }
+      else if (verb === 'fields') {
+        const all = await host.fields(), pre = rest.filter(Boolean);
+        const fields = Object.fromEntries(Object.entries(all).filter(([k]) => k !== 'host.lua.inbox' && (!pre.length || pre.some((p) => k.startsWith(p)))));
+        say('fields', { fields }, JSON.stringify(fields));
+      }
       else if (verb === 'push') await push([...tracked.keys()], performance.now(), true);
-      else if (verb) console.error(`unknown request "${verb}": step <n>, shot <file>, cmd <debug request>, push, quit`);
+      else if (verb) console.error(`unknown request "${verb}": step <n>, shot <file>, cmd <debug request>, fields [prefix ...], push, quit`);
     } catch (e) { say('error', { error: e.message }, `ERROR ${e.message}`); }
   });
 });

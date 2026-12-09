@@ -1,5 +1,5 @@
 -- A starting point: push a block around and collect three gems. Change anything; with the dev loop running
--- (node tools/dev.mjs <this directory>) a save shows in the running game, where it was.
+-- (cartwheel-lua run <this directory>) a save shows in the running game, where it was.
 --
 --   init()            once, when the engine is up
 --   fixed_update(dt)  one tick of the game, 60 a second: all game logic goes here

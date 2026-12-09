@@ -7,9 +7,10 @@
 //                                 mode (0o755 for a program: unzip on Linux and macOS restores it)
 //   untar(buffer of a .tar.gz, dir, { strip, filter })   -> the paths written
 //   unzip(buffer of a .zip, dir, { strip, filter })      -> the paths written
+//   writeTarGz(file, entries)     entries: { name, data, mode }: a .tar.gz, the same bytes for the same files
 import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { crc32, deflateRawSync, gunzipSync, inflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync, gunzipSync, gzipSync, inflateRawSync } from 'node:zlib';
 
 /** a ZIP's entries from its central directory */
 export function readZip(src) {
@@ -172,4 +173,42 @@ export function unzip(zip, dir, { strip = 0, filter = null } = {}) {
     written.push(t.rel);
   }
   return written;
+}
+
+/**
+ * write a .tar.gz (ustar): entries [{ name, data, mode }] (mode 0o755 for a program), in the order given, with a
+ * fixed time and owner, so the same files give the same archive
+ */
+export function writeTarGz(file, entries) {
+  const blocks = [];
+  for (const e of entries) {
+    let name = e.name, prefix = '';
+    if (Buffer.byteLength(name) > 100) {
+      let at = -1;
+      for (let i = name.indexOf('/'); i >= 0; i = name.indexOf('/', i + 1)) {
+        if (Buffer.byteLength(name.slice(0, i)) <= 155 && Buffer.byteLength(name.slice(i + 1)) <= 100) { at = i; break; }
+      }
+      if (at < 0) throw new Error(`${name}: too long a path for a tar archive`);
+      prefix = name.slice(0, at), name = name.slice(at + 1);
+    }
+    const h = Buffer.alloc(512);
+    const put = (s, o, n) => h.write(s, o, n, 'utf8');
+    const oct = (v, o, n) => put(v.toString(8).padStart(n - 1, '0') + '\0', o, n);
+    put(name, 0, 100);
+    oct(e.mode || 0o644, 100, 8);
+    oct(0, 108, 8); oct(0, 116, 8);
+    oct(e.data.length, 124, 12);
+    oct(1700000000, 136, 12);
+    h.fill(0x20, 148, 156);
+    h[156] = 0x30;
+    put('ustar\0', 257, 6); put('00', 263, 2);
+    put(prefix, 345, 155);
+    let sum = 0;
+    for (const b of h) sum += b;
+    put(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8);
+    blocks.push(h, e.data, Buffer.alloc((512 - (e.data.length % 512)) % 512));
+  }
+  blocks.push(Buffer.alloc(1024));
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, gzipSync(Buffer.concat(blocks), { level: 9 }));
 }

@@ -1,6 +1,8 @@
 # A pushed tag v<engine>-<n> (v0.117.8-1): build both players and attach the release's files. The tag is refused
 # unless its engine part is the engine SDK scripts/deps.lock pins and CHANGELOG.md has its section
-# (scripts/release.mjs). Only the latest tag builds.
+# (scripts/release.mjs). Each system's archive is built and tried on its own runner (systems.yml), and nothing is
+# published unless every file the release must have is there with its hash (scripts/release.mjs verify).
+# Only the latest tag builds.
 name: Release
 
 on:
@@ -12,18 +14,18 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Build and publish ${{ github.ref_name }}
+  build:
+    name: Build ${{ github.ref_name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24.16.0
       - name: The tag against the pinned engine and the changelog
         run: node scripts/release.mjs check --tag "$GITHUB_REF_NAME"
       - name: Tools the build needs
@@ -39,8 +41,63 @@ jobs:
         run: RELEASE=1 BUILD=build-rel ONLY=lua ./build.sh
       - name: Static checks, each with its controls
         run: node tests/run.mjs static
-      - name: The release's files
+      - name: The release's files that are the same on every system
         run: node scripts/release.mjs assets --tag "$GITHUB_REF_NAME" --out dist
+      - name: "What the systems' archives are made from, and the carts each must pack (the starter game, packed here)"
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          mkdir -p sysin ref
+          cp "dist/cartwheel-lua-player-$v.wasc" "dist/cartwheel-lua-player-$v-dev.wasc" build/tools/luac.wasm sysin/
+          cd ref
+          node ../tools/cartwheel-lua.mjs new t
+          node ../tools/cartwheel-lua.mjs pack t --player "../sysin/cartwheel-lua-player-$v-dev.wasc" -o dev.wasc
+          node ../tools/cartwheel-lua.mjs pack t --release --player "../sysin/cartwheel-lua-player-$v.wasc" --luac ../sysin/luac.wasm -o release.wasc
+          sha256sum dev.wasc release.wasc | tee ../sysin/ref.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-sysin
+          path: sysin
+          retention-days: 7
+
+  systems:
+    name: Systems
+    needs: build
+    uses: ./.github/workflows/systems.yml
+    with:
+      tag: ${{ github.ref_name }}
+      from: release-sysin
+
+  publish:
+    name: Publish ${{ github.ref_name }}
+    needs: [build, systems]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.16.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: system-*
+          path: dist
+          merge-multiple: true
+      - name: Every file the release must have, each with its hash (a missing system stops it here)
+        run: |
+          node scripts/release.mjs sums --dir dist
+          node scripts/release.mjs verify --tag "$GITHUB_REF_NAME" --dir dist
+          ls -l dist
       - name: The release notes
         run: node scripts/release.mjs notes --tag "$GITHUB_REF_NAME" > notes.md
       - name: Publish

@@ -81,16 +81,23 @@ releases a player for; `scripts/deps.lock` pins the release and each archive's S
 The export is a folder: the player (`wasmcart-run`), its `wgpu/` directory, `<name>.wasc`, a launcher (`<name>`,
 `<name>.command` on macOS, `<name>.bat` on Windows) and a `README.txt`. `--zip` also writes a `.zip` of it.
 
-With wasmcart-native 0.16.0, the pinned release:
+With wasmcart-native 0.17.0, the pinned release, the game runs on WebGPU (Vulkan on Linux, Metal on macOS,
+Direct3D 12 on Windows) or on OpenGL ES (`WASMCART_NO_WGPU=1`), and takes the dev loop's requests while it runs
+(`--debug-file`: `cartwheel-lua run`). Both backends drew the starter game right on Linux (a pool run of the
+linux-x64 archive); the macOS and Windows players are run only by CI's systems job (`.github/workflows/systems.yml`).
 
-- The game runs on WebGPU (Vulkan on Linux, Metal on macOS, Direct3D 12 on Windows). Looked at for both example
-  games on Linux.
-- Its OpenGL path draws this engine release wrong (the scene is missing). The fix is in wasmcart-native's source
-  and not yet in a release; move the pin in `scripts/deps.lock` when it is. A machine without WebGPU falls back to
-  that path.
-- The macOS and Windows folders are assembled from that project's own archives and were not run here.
-- The dev loop cannot drive it (`--debug-file` is not in that release either): `scripts/native-player.sh` builds
-  a player that has it.
+## A system's archive
+
+A release has an archive for each system (`cartwheel-lua-<version>-<system>`: linux-x64, linux-arm64, macos-arm64,
+macos-x64, windows-x64) with everything a game maker needs and nothing to install: the `cartwheel-lua` command
+(Node, pinned in `scripts/deps.lock`, built into one program with `tools/sea-main.cjs` as its entry point, which
+runs the tools beside it), both player carts (`player/`), the engine's asset packer for the system (`engine/`),
+wasmcart-native's player for it (`native/`), `tools/luac.wasm`, the starter template, the docs and `AGENTS.md`.
+The tools look there before the cache, so nothing is downloaded until `export` makes a folder for another system.
+`node scripts/release.mjs system --tag <tag> --system <system> --from dist` builds one, on that system (a macOS
+program must be signed again after its entry point goes in). The engine ships no SDK for Intel Macs, so that
+archive's packer is built from the pinned engine source (`scripts/build-cwpack.sh`, `cmake/cwpack/`); built so on
+Linux it packs Lantern Trail, Pirates, Glow Yard and the template byte for byte as the SDK's packer does.
 
 ## Versions and releases
 

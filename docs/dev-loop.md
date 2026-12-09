@@ -18,11 +18,12 @@ the `.lua` files the cart packs, and sends every save into the running cart. It 
 | `--host native` | the same cart in [wasmcart-native](https://github.com/wasmcart/wasmcart-native) (`wasmcart-run`), in a window or `--headless` | under 0.1 s (0.07 to 0.08 s over 10 saves, GL and WebGPU, 0.02 s of it waiting for the save to settle) |
 
 An agent or a script drives the same session: `dev.mjs` reads `step <n>`, `shot <file>`, `cmd <debug request>`,
-`push` and `quit` on stdin, and on romdev it prints the session name to send requests under.
+`fields [prefix ...]`, `push` and `quit` on stdin, and on romdev it prints the session name to send requests under.
 
-The native host needs a `wasmcart-run` that can take requests while it runs (`--debug-file`). wasmcart-native's
-source has the option; its release 0.16.0 does not yet. Until a release has it,
-`scripts/native-player.sh <wasmcart-native checkout>` builds a player with `patches/wasmcart-native` applied.
+The native host needs a `wasmcart-run` that can take requests while it runs (`--debug-file`): wasmcart-native
+0.17.0 and later, the release `scripts/deps.lock` pins. `cartwheel-lua run <dir>` is this loop on the native host
+with the player a system's archive carries (`--gl`, `--headless`); `cartwheel-lua dev <dir>` is it on romdev.
+`scripts/native-player.sh <wasmcart-native checkout>` builds a player from source with `patches/wasmcart-native`.
 
 ## What a reload does
 

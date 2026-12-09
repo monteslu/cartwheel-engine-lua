@@ -178,8 +178,8 @@ export async function pack(o) {
   return { out, name, version, files: manifest.files.length, bytes, size: statSync(out).size, player: playerFile, kind, bytecode };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const argv = process.argv.slice(2);
+/** the command line (node tools/pack.mjs ..., and cartwheel-lua pack ...) */
+export async function cli(argv) {
   const opt = (n) => { const i = argv.indexOf(n); return i < 0 ? undefined : argv[i + 1]; };
   const positional = argv.filter((a, i) => !a.startsWith('-') && !VALUED.includes(argv[i - 1]));
   const quiet = argv.includes('-q'), json = argv.includes('--json');
@@ -205,3 +205,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   }
 }
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await cli(process.argv.slice(2));

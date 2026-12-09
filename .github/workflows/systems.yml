@@ -1,0 +1,132 @@
+# Each system's archive (cartwheel-lua-<version>-<system>), built on that system's own runner and then used there as
+# a game maker would use it: unpacked, with no Node on the PATH and an empty download cache. Called by ci.yml (every
+# push) and release.yml (a tag); the caller's build job uploads the artifact named by `inputs.from`: both player carts
+# (cartwheel-lua-player-<v>.wasc, -dev.wasc), luac.wasm, and ref.sha256 (the starter game packed on Linux by
+# tools/cartwheel-lua.mjs from the source tree, dev and release: what every system's own program must give).
+#
+# What each runner proves, and what it cannot (no runner has a GPU):
+#   all five   the program starts with no Node installed, `new` makes a game, `pack` and `pack --release` give the
+#              cart Linux gives, byte for byte (the packer for that system, the player carts, the bytecode compiler
+#              run inside the program), and `run --frames` packs the game, starts the native player and ends
+#   Linux      `run --frames` draws: Mesa's software renderers (llvmpipe for GL, lavapipe for WebGPU) stand in for a
+#              GPU, so the game's frames are drawn and saved, on both backends
+#   macOS, Windows   whether the runner gives the player a device at all is the runner's: `run --frames` must end
+#              with 0 (drawn) or 3 (the player found no GPU), never anything else; the log says which. A real window
+#              and the dev loop on a desktop are not shown here
+name: Systems
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: the release tag the archives are named for (v<engine>-<n>)
+        required: true
+        type: string
+      from:
+        description: the artifact holding the players, luac.wasm and ref.sha256
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  system:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux-x64, os: ubuntu-24.04 }
+          - { system: linux-arm64, os: ubuntu-24.04-arm }
+          - { system: macos-arm64, os: macos-15 }
+          # the engine release ships no SDK for Intel Macs: the asset packer is built here from the pinned engine source
+          - { system: macos-x64, os: macos-15-intel }
+          - { system: windows-x64, os: windows-2022 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # the archive's program is this Node (scripts/deps.lock pins it per system); its entry point is made by the
+      # same version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.16.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.from }}
+          path: sysin
+      - name: The asset packer from the engine's source (Intel Mac)
+        if: matrix.system == 'macos-x64'
+        run: |
+          brew install ninja
+          scripts/build-cwpack.sh "$PWD/build/cwpack-engine" "$PWD/build/cwpack-src"
+          echo "ENGINE_ARG=--engine $PWD/build/cwpack-engine" >> "$GITHUB_ENV"
+      - name: Build the archive
+        run: node scripts/release.mjs system --tag "${{ inputs.tag }}" --system ${{ matrix.system }} --from sysin --luac sysin/luac.wasm --out out $ENGINE_ARG
+      - name: Mesa's software GL and Vulkan, and what the native player loads (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 \
+            libasound2t64 libpulse0 libsamplerate0 libx11-6 libxext6 libxcursor1 libxi6 libxfixes3 libxrandr2 libxss1 \
+            libwayland-client0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 libdecor-0-0 libdrm2 libgbm1
+      - name: Unpack it as a game maker would, and use it with no Node on the PATH
+        run: |
+          v="${{ inputs.tag }}"; v="${v#v}"
+          a="cartwheel-lua-$v-${{ matrix.system }}"
+          mkdir u
+          case "${{ matrix.system }}" in
+            windows-*) (cd u && 7z x -y "../out/$a.zip" >/dev/null); prog="$PWD/u/$a/cartwheel-lua.exe" ;;
+            *) tar -xzf "out/$a.tar.gz" -C u; prog="$PWD/u/$a/cartwheel-lua" ;;
+          esac
+          export CWL_CACHE="$PWD/u/cache"
+          # no Node: only the system's own directories on the PATH
+          case "$RUNNER_OS" in
+            Windows) export PATH="/usr/bin:/c/Windows/system32:/c/Windows" ;;
+            *) export PATH="/usr/bin:/bin:/usr/sbin:/sbin" ;;
+          esac
+          if command -v node; then echo "node is still on the PATH" >&2; exit 1; fi
+          cd u
+          "$prog" --version
+          "$prog" help
+          "$prog" new t
+          "$prog" pack t
+          cp t/build/t.wasc dev.wasc
+          "$prog" pack t --release
+          cp t/build/t.wasc release.wasc
+          # the same carts as Linux's, byte for byte
+          node_free_sum() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+          for k in dev release; do
+            want="$(awk -v k="$k.wasc" '$2 == k { print $1 }' ../sysin/ref.sha256)"
+            got="$(node_free_sum $k.wasc)"
+            echo "$k cart: $got (Linux: $want)"
+            [ -n "$want" ] && [ "$got" = "$want" ] || { echo "the $k cart differs from Linux's" >&2; exit 1; }
+          done
+          [ ! -d cache ] || [ -z "$(ls -A cache)" ] || { echo "the archive downloaded something it should carry:" >&2; ls -R cache >&2; exit 1; }
+          # the game started in the native player for a few frames, both backends
+          ok=0
+          for g in webgpu gl; do
+            flag=""; [ "$g" = gl ] && flag=--gl
+            set +e
+            "$prog" run t --headless --frames 60 $flag --shot "$PWD/run-$g.ppm"
+            code=$?
+            set -e
+            echo "run on $g: exit $code"
+            case "$code" in
+              0) ok=$((ok + 1)); [ -s "run-$g.ppm" ] || { echo "no frame saved" >&2; exit 1; } ;;
+              3) [ "$RUNNER_OS" != Linux ] || { echo "Mesa's renderers are installed: Linux must draw" >&2; exit 1; } ;;
+              *) exit 1 ;;
+            esac
+          done
+          if [ "$RUNNER_OS" = Linux ] && [ $ok -lt 2 ]; then echo "Linux drew on $ok of 2 backends" >&2; exit 1; fi
+          echo "drawn on $ok of 2 backends"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: system-${{ matrix.system }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7

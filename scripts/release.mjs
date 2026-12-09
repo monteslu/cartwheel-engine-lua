@@ -6,6 +6,14 @@
 //   node scripts/release.mjs check --self-test          the rules against tags that must be refused (a static check)
 //   node scripts/release.mjs assets --tag v0.117.8-1 [--out dist]
 //                                                       the release's files, from this tree's builds
+//   node scripts/release.mjs system --tag v0.117.8-1 --system <system> --from dist [--engine <dir>] [--out dist]
+//                                                       one system's archive (cartwheel-lua-<v>-<system>), from the
+//                                                       files `assets` wrote: on that system's own machine
+//   node scripts/release.mjs sums --dir dist            SHA256SUMS.txt over every file there
+//   node scripts/release.mjs verify --tag v0.117.8-1 --dir dist
+//                                                       every file the release must have is there, once, and in
+//                                                       SHA256SUMS.txt with its hash: a missing system fails it
+//   node scripts/release.mjs newest                     the tag of CHANGELOG.md's newest section
 //   node scripts/release.mjs notes --tag v0.117.8-1     the release notes (CHANGELOG.md's section and what is attached)
 //
 // A version is the engine release it is built on plus an iteration: 0.117.8-1, 0.117.8-2, ...; a new engine
@@ -26,12 +34,25 @@
 //   pirates-<v>.wasc                    the action example, Pirates
 //   cartwheel-lua-api-docs-<v>.zip      the generated Lua API reference (docs/api)
 //   SHA256SUMS.txt
+//
+// `system` writes, for each of SYSTEMS (tools/lib/release.mjs: linux-x64, linux-arm64, macos-arm64, macos-x64,
+// windows-x64), cartwheel-lua-<v>-<system>.tar.gz (.zip on Windows): everything a game maker needs on that system and
+// nothing to install. In it, under cartwheel-lua-<v>-<system>/:
+//   cartwheel-lua (.exe)    the command: Node (scripts/deps.lock pins it per system) as a single executable whose
+//                           entry point (tools/sea-main.cjs) runs tools/cartwheel-lua.mjs beside it
+//   tools/                  the tools as plain ES modules, and luac.wasm
+//   player/                 both player carts;  engine/  the engine's asset packer for the system (bin/cwpack) and its
+//                           fonts;  native/<target>/  wasmcart-native's player for the system
+//   templates/starter, examples/glowyard, docs/ (docs/api: the API reference), README.md, AGENTS.md, CHANGELOG.md,
+//   LICENSE, scripts/deps.lock, release.json
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeZip } from '../tools/lib/archive.mjs';
-import { engineVersion, pins } from '../tools/lib/release.mjs';
+import { untar, unzip, writeTarGz, writeZip } from '../tools/lib/archive.mjs';
+import { download, engineVersion, pins, SYSTEMS, systemArchive } from '../tools/lib/release.mjs';
 import { pack } from '../tools/pack.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -96,6 +117,32 @@ function selfTest() {
   expect('v0.117.8-01', /is not v<engine version>-<n>/);
   expect('0.117.8-1', /is not v<engine version>-<n>/);
   expect('v0.117.8-3', /no section "## 0\.117\.8-3"/);  // no changelog section
+  // a release's files: every system's archive must be there (a missing one, or one not in the sums, fails it)
+  const want = expectedAssets('0.117.8-1');
+  const sums = (names) => names.map((n) => `${'0'.repeat(64)}  ${n}`).join('\n');
+  const expectFiles = (label, names, sumText, why) => {
+    const errs = checkFiles('0.117.8-1', names, sumText, () => '0'.repeat(64));
+    const ok = why === null ? !errs.length : errs.some((e) => why.test(e));
+    if (!ok) failed++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} release files: ${label}${ok ? (errs.length ? `: ${errs[0].slice(0, 110)}` : '') : `: got ${JSON.stringify(errs)}`}`);
+  };
+  expectFiles('accepts every expected file', [...want, 'SHA256SUMS.txt'], sums(want), null);
+  for (const sys of Object.keys(SYSTEMS)) {
+    const without = want.filter((n) => n !== systemArchive('0.117.8-1', sys));
+    expectFiles(`refuses a release without ${sys}`, [...without, 'SHA256SUMS.txt'], sums(without), new RegExp(`no ${systemArchive('0.117.8-1', sys).replace(/[.]/g, '\\.')}`));
+  }
+  expectFiles('refuses a file missing from SHA256SUMS.txt', [...want, 'SHA256SUMS.txt'], sums(want.slice(1)), /not in SHA256SUMS\.txt/);
+  expectFiles('refuses a wrong hash in SHA256SUMS.txt', [...want, 'SHA256SUMS.txt'], sums(want).replace('0'.repeat(64), '1'.repeat(64)), /SHA256SUMS\.txt says/);
+  // every system's archive has its pins (this tree's), and a lock without one is refused
+  const here0 = systemPinProblems();
+  if (here0.length) failed++;
+  console.log(`${here0.length ? 'FAIL' : 'ok  '} release: every system's archive has its pins${here0.length ? `: ${here0.join('; ')}` : ` (${Object.keys(SYSTEMS).join(', ')})`}`);
+  for (const drop of ['node:macos-x64', 'wasmcart-native:linux-aarch64', 'cartwheel-sdk:windows-x64']) {
+    const lock = new Map(pins()); lock.delete(drop);
+    const errs = systemPinProblems(lock), ok = errs.some((e) => e.includes(drop));
+    if (!ok) failed++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} release: a lock without ${drop} is refused${ok ? `: ${errs[0].slice(0, 100)}` : ''}`);
+  }
   // and this tree itself: its changelog's newest section is a tag its pins accept
   const top = /^## \[?(\d+\.\d+\.\d+-\d+)\]?/m.exec(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8'));
   const here = top ? checkTag(`v${top[1]}`) : { error: 'CHANGELOG.md has no "## <version>" section' };
@@ -139,9 +186,9 @@ async function assets(tag) {
     players: Object.fromEntries(['release', 'dev'].map((k) => [k, { file: names[k], sha256: sha256(readFileSync(players[k])) }])),
   };
   const files = [
-    ...['pack.mjs', 'dev.mjs', 'export-native.mjs', 'luac.mjs'].map((f) => `tools/${f}`),
+    ...['cartwheel-lua.mjs', 'pack.mjs', 'dev.mjs', 'export-native.mjs', 'luac.mjs'].map((f) => `tools/${f}`),
     ...['archive.mjs', 'project.mjs', 'release.mjs', 'hosts.mjs', 'romdev.mjs'].map((f) => `tools/lib/${f}`),
-    'scripts/deps.lock', 'README.md', 'CHANGELOG.md', 'LICENSE', 'docs/dev-loop.md', 'docs/packaging.md',
+    'scripts/deps.lock', 'README.md', 'AGENTS.md', 'CHANGELOG.md', 'LICENSE', 'docs/dev-loop.md', 'docs/packaging.md',
     ...tree('templates'), ...tree('examples/glowyard'),
   ];
   const entries = files.map((f) => ({ name: `${top}/${f}`, data: readFileSync(join(ROOT, f)), mode: /^tools\/[^/]+\.mjs$/.test(f) ? 0o755 : 0o644 }));
@@ -150,8 +197,177 @@ async function assets(tag) {
   writeZip(join(out, `${top}.zip`), entries);
   writeZip(join(out, `cartwheel-lua-api-docs-${v}.zip`), tree('docs/api').map((f) => ({ name: `cartwheel-lua-api-docs-${v}/${f.slice('docs/'.length)}`, data: readFileSync(join(ROOT, f)) })));
   const made = readdirSync(out).sort();
-  writeFileSync(join(out, 'SHA256SUMS.txt'), made.map((f) => `${sha256(readFileSync(join(out, f)))}  ${f}\n`).join(''));
+  writeSums(out);
   for (const f of [...made, 'SHA256SUMS.txt']) console.log(`${(statSync(join(out, f)).size / 1048576).toFixed(2).padStart(8)} MB  ${f}`);
+}
+
+/** what a system's archive is made from, pinned for every system: why not, or [] */
+export function systemPinProblems(lock = pins()) {
+  const errs = [];
+  for (const [sys, S] of Object.entries(SYSTEMS)) {
+    if (!lock.has(`node:${sys}`)) errs.push(`scripts/deps.lock pins no node:${sys} (the Node its program is built on)`);
+    if (!lock.has(`wasmcart-native:${S.native}`)) errs.push(`scripts/deps.lock pins no wasmcart-native:${S.native} (${sys}'s native player)`);
+    if (S.sdk && !lock.has(`cartwheel-sdk:${S.sdk}`)) errs.push(`scripts/deps.lock pins no cartwheel-sdk:${S.sdk} (${sys}'s asset packer)`);
+    if (!S.sdk && !lock.has('src:cartwheel-engine')) errs.push(`scripts/deps.lock pins no src:cartwheel-engine (${sys}'s asset packer is built from it)`);
+  }
+  const nodeVersions = new Set([...lock].filter(([k]) => k.startsWith('node:')).map(([, p]) => p.version));
+  if (nodeVersions.size > 1) errs.push(`scripts/deps.lock pins Node at ${[...nodeVersions].join(' and ')}: one version for every system`);
+  if (!lock.has('npm:postject')) errs.push('scripts/deps.lock pins no npm:postject');
+  return errs;
+}
+
+/** every file a release attaches (SHA256SUMS.txt aside) */
+export function expectedAssets(v) {
+  return [
+    `cartwheel-lua-player-${v}.wasc`, `cartwheel-lua-player-${v}-dev.wasc`, `cartwheel-lua-tools-${v}.zip`, `cartwheel-lua-api-docs-${v}.zip`,
+    ...['lanterntrail', 'glowyard', 'tramontane', 'pirates'].map((g) => `${g}-${v}.wasc`),
+    ...Object.keys(SYSTEMS).map((s) => systemArchive(v, s)),
+  ];
+}
+/** what is wrong with a release's files: names (what is there), sumText (SHA256SUMS.txt), hashOf(name) */
+export function checkFiles(v, names, sumText, hashOf) {
+  const errs = [], have = new Set(names);
+  const sums = new Map((sumText || '').split(/\r?\n/).filter(Boolean).map((l) => { const m = /^([0-9a-f]{64}) [ *](.+)$/.exec(l); return m ? [m[2], m[1]] : [l, null]; }));
+  if (!have.has('SHA256SUMS.txt')) errs.push('no SHA256SUMS.txt');
+  for (const n of expectedAssets(v)) {
+    if (!have.has(n)) { errs.push(`no ${n}: the release must carry it`); continue; }
+    if (!sums.has(n)) errs.push(`${n} is not in SHA256SUMS.txt`);
+    else if (sums.get(n) !== hashOf(n)) errs.push(`SHA256SUMS.txt says ${sums.get(n)} for ${n}, and it is ${hashOf(n)}`);
+  }
+  for (const n of names) if (n !== 'SHA256SUMS.txt' && !expectedAssets(v).includes(n)) errs.push(`${n} is not a file of this release`);
+  return errs;
+}
+function writeSums(dir) {
+  const made = readdirSync(dir).filter((f) => f !== 'SHA256SUMS.txt' && statSync(join(dir, f)).isFile()).sort();
+  writeFileSync(join(dir, 'SHA256SUMS.txt'), made.map((f) => `${sha256(readFileSync(join(dir, f)))}  ${f}\n`).join(''));
+  return made;
+}
+function verify(tag) {
+  const t = checkTag(tag);
+  if (t.error) { console.error(`release: ${t.error}`); process.exit(1); }
+  const dir = resolve(opt('dir', join(ROOT, 'dist')));
+  const names = readdirSync(dir).filter((f) => statSync(join(dir, f)).isFile());
+  const sumFile = join(dir, 'SHA256SUMS.txt');
+  const errs = checkFiles(t.version, names, existsSync(sumFile) ? readFileSync(sumFile, 'utf8') : '', (n) => sha256(readFileSync(join(dir, n))));
+  for (const e of errs) console.error(`release: ${e}`);
+  if (errs.length) process.exit(1);
+  console.log(`release: ${dir} has the ${expectedAssets(t.version).length} files of ${t.version} (${Object.keys(SYSTEMS).length} systems), each with its hash in SHA256SUMS.txt`);
+}
+
+/** every file under a directory: [relative path, full path] */
+function walk(dir, base = '', out = []) {
+  for (const n of readdirSync(dir).sort()) {
+    const full = join(dir, n), rel = base ? `${base}/${n}` : n, st = statSync(full);
+    if (st.isDirectory()) walk(full, rel, out);
+    else if (st.isFile()) out.push([rel, full, st.mode]);
+  }
+  return out;
+}
+
+/** one system's archive (see the head of this file); run on that system (macOS: the program must be signed there) */
+async function system(tag) {
+  const t = checkTag(tag);
+  if (t.error) { console.error(`release: ${t.error}`); process.exit(1); }
+  const v = t.version, sys = opt('system', '');
+  const S = SYSTEMS[sys];
+  if (!S) { console.error(`release: --system is one of ${Object.keys(SYSTEMS).join(', ')}`); process.exit(2); }
+  const from = resolve(opt('from', join(ROOT, 'dist'))), out = resolve(opt('out', from));
+  const say = (l) => console.error(l);
+  const fail = (m) => { console.error(`release: ${m}`); process.exit(1); };
+  const top = `cartwheel-lua-${v}-${sys}`;
+  const work = join(ROOT, 'build', 'system', sys);
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const entries = []; // [archive path, data, mode]
+  const add = (path, data, mode = 0o644) => entries.push({ name: `${top}/${path}`, data, mode });
+
+  // the players and the bytecode compiler, as `assets` wrote them
+  const players = { release: `cartwheel-lua-player-${v}.wasc`, dev: `cartwheel-lua-player-${v}-dev.wasc` };
+  for (const k of ['release', 'dev']) if (!existsSync(join(from, players[k]))) fail(`no ${join(from, players[k])}: run \`assets\` first (or pass --from)`);
+  const luac = opt('luac', join(ROOT, 'build/tools/luac.wasm'));
+  if (!existsSync(luac)) fail(`no ${luac}: ./build.sh builds it (or pass --luac)`);
+  for (const k of ['release', 'dev']) add(`player/${players[k]}`, readFileSync(join(from, players[k])));
+  const meta = {
+    version: v, engine: t.engine, system: sys,
+    players: Object.fromEntries(['release', 'dev'].map((k) => [k, { file: players[k], sha256: sha256(readFileSync(join(from, players[k]))) }])),
+  };
+
+  // the tools, the template, the docs
+  const files = [
+    ...['cartwheel-lua.mjs', 'pack.mjs', 'dev.mjs', 'export-native.mjs', 'luac.mjs'].map((f) => `tools/${f}`),
+    ...readdirSync(join(ROOT, 'tools/lib')).filter((f) => f.endsWith('.mjs')).sort().map((f) => `tools/lib/${f}`),
+    'scripts/deps.lock', 'README.md', 'AGENTS.md', 'CHANGELOG.md', 'LICENSE', 'docs/dev-loop.md', 'docs/packaging.md',
+    ...tree('templates'), ...tree('examples/glowyard'), ...tree('docs/api'),
+  ];
+  for (const f of files) add(f, readFileSync(join(ROOT, f)));
+  add('tools/luac.wasm', readFileSync(luac));
+  add('release.json', Buffer.from(JSON.stringify(meta, null, 2) + '\n'));
+
+  // the engine's asset packer for the system: its SDK's, or one built from the engine's source
+  let engineDir = opt('engine', null);
+  if (!engineDir) {
+    if (!S.sdk) fail(`the engine ships no SDK for ${sys}: build its asset packer (scripts/build-cwpack.sh <dir>) and pass --engine <dir>`);
+    const pin = pins().get(`cartwheel-sdk:${S.sdk}`);
+    if (!pin) fail(`scripts/deps.lock pins no cartwheel-sdk:${S.sdk}`);
+    engineDir = join(work, 'engine');
+    untar(await download(pin.url, pin.sha256, say), engineDir, { strip: 1, filter: (p) => p.startsWith('bin/cwpack') || p.startsWith('deps/fonts/') || p === 'LICENSE' || p === 'NOTICE' });
+  }
+  const cwexe = sys.startsWith('windows') ? 'cwpack.exe' : 'cwpack';
+  if (!existsSync(join(engineDir, 'bin', cwexe))) fail(`no bin/${cwexe} in ${engineDir}`);
+  for (const [rel, full] of walk(engineDir)) if (rel === `bin/${cwexe}` || rel.startsWith('deps/fonts/') || rel === 'LICENSE' || rel === 'NOTICE') add(`engine/${rel}`, readFileSync(full), rel.startsWith('bin/') ? 0o755 : 0o644);
+
+  // wasmcart-native's player for the system
+  const np = pins().get(`wasmcart-native:${S.native}`);
+  if (!np) fail(`scripts/deps.lock pins no wasmcart-native:${S.native}`);
+  const nd = join(work, 'native');
+  const nbuf = await download(np.url, np.sha256, say);
+  if (np.url.endsWith('.zip')) unzip(nbuf, nd); else untar(nbuf, nd);
+  for (const [rel, full, mode] of walk(nd)) add(`native/${S.native}/${rel}`, readFileSync(full), mode & 0o111 || /\.(exe|dll|dylib|so)$/.test(rel) || /^wasmcart-run(\.exe)?$/.test(rel) ? 0o755 : 0o644);
+
+  // the command: the pinned Node with tools/sea-main.cjs as its entry point
+  const pinErrs = systemPinProblems();
+  if (pinErrs.length) fail(pinErrs.join('; '));
+  const nodePin = pins().get(`node:${sys}`);
+  if (!nodePin) fail(`scripts/deps.lock pins no node:${sys}`);
+  if (process.version !== nodePin.version) fail(`this is Node ${process.version}; the archive's program is Node ${nodePin.version}, and its entry point must be made by that same version: run this with Node ${nodePin.version}`);
+  const nodeDir = join(work, 'node');
+  const nodeBuf = await download(nodePin.url, nodePin.sha256, say);
+  if (nodePin.url.endsWith('.zip')) unzip(nodeBuf, nodeDir, { strip: 1, filter: (p) => p === 'node.exe' || p === 'LICENSE' });
+  else untar(nodeBuf, nodeDir, { strip: 1, filter: (p) => p === 'bin/node' || p === 'LICENSE' });
+  const nodeExe = join(nodeDir, sys.startsWith('windows') ? 'node.exe' : 'bin/node');
+  if (!existsSync(nodeExe)) fail(`${nodePin.url} holds no node program`);
+  const prog = join(work, S.exe);
+  copyFileSync(nodeExe, prog);
+  const blob = join(work, 'sea.blob');
+  writeFileSync(join(work, 'sea.json'), JSON.stringify({ main: join(ROOT, 'tools/sea-main.cjs'), output: blob, disableExperimentalSEAWarning: true, useSnapshot: false, useCodeCache: false }));
+  let r = spawnSync(process.execPath, ['--experimental-sea-config', join(work, 'sea.json')], { stdio: 'inherit' });
+  if (r.status !== 0) fail('node --experimental-sea-config failed');
+  const mac = sys.startsWith('macos');
+  if (mac) {
+    if (process.platform !== 'darwin') fail(`${sys}: the program has to be signed again after the entry point goes in, which only a Mac does: build this archive on macOS`);
+    r = spawnSync('codesign', ['--remove-signature', prog], { stdio: 'inherit' });
+    if (r.status !== 0) fail('codesign --remove-signature failed');
+  }
+  const postjectPin = pins().get('npm:postject');
+  if (!postjectPin) fail('scripts/deps.lock pins no npm:postject');
+  const pj = join(work, 'postject');
+  untar(await download(postjectPin.url, postjectPin.sha256, say), pj, { strip: 1, filter: (p) => p === 'dist/api.js' || p === 'LICENSE' });
+  const { inject } = createRequire(import.meta.url)(join(pj, 'dist', 'api.js'));
+  await inject(prog, 'NODE_SEA_BLOB', readFileSync(blob), { sentinelFuse: 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2', ...(mac ? { machoSegmentName: 'NODE_SEA' } : {}) });
+  if (mac) {
+    r = spawnSync('codesign', ['--sign', '-', prog], { stdio: 'inherit' });
+    if (r.status !== 0) fail('codesign --sign - failed');
+  }
+  add(S.exe, readFileSync(prog), 0o755);
+  add('licenses/node-LICENSE.txt', readFileSync(join(nodeDir, 'LICENSE')));
+
+  const file = join(out, systemArchive(v, sys));
+  mkdirSync(out, { recursive: true });
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  if (S.ext === 'zip') writeZip(file, entries.map((e) => ({ ...e, store: /\.(wasc|zip|gz)$/.test(e.name) })));
+  else writeTarGz(file, entries);
+  rmSync(work, { recursive: true, force: true });
+  console.log(`${(statSync(file).size / 1048576).toFixed(2).padStart(8)} MB  ${systemArchive(v, sys)}`);
 }
 
 function notes(tag) {
@@ -164,6 +380,10 @@ function notes(tag) {
     changelogSection(v),
     '',
     '## Files',
+    '',
+    '**Start here**: the archive for your system has everything (the `cartwheel-lua` command, the native player, the asset packer, both player carts, the starter template and the docs); unpack it and run `cartwheel-lua new mygame`. Nothing else to install.',
+    '',
+    ...Object.keys(SYSTEMS).map((s) => `- \`${systemArchive(v, s)}\``),
     '',
     `- \`cartwheel-lua-tools-${v}.zip\`: the tools (pack a game, the dev loop, native export), the starter template and the docs. Needs Node 20 or later, nothing else.`,
     `- \`cartwheel-lua-player-${v}.wasc\` and \`cartwheel-lua-player-${v}-dev.wasc\`: the prebuilt player, release and dev. The tools download the one they need.`,
@@ -181,8 +401,17 @@ else if (cmd === 'check') {
   if (r.error) { console.error(`release: ${r.error}`); process.exit(1); }
   console.log(`release: ${opt('tag')} is version ${r.version} on engine ${r.engine}, which is the pinned SDK`);
 } else if (cmd === 'assets') await assets(opt('tag', ''));
+else if (cmd === 'system') await system(opt('tag', ''));
+else if (cmd === 'sums') { const d = resolve(opt('dir', join(ROOT, 'dist'))); console.log(`SHA256SUMS.txt over ${writeSums(d).length} files in ${d}`); }
+else if (cmd === 'verify') verify(opt('tag', ''));
+else if (cmd === 'newest') { // the tag of CHANGELOG.md's newest section (CI names its archives with it)
+  const top = /^## \[?(\d+\.\d+\.\d+-\d+)\]?/m.exec(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8'));
+  if (!top) { console.error('release: CHANGELOG.md has no "## <version>" section'); process.exit(1); }
+  console.log(`v${top[1]}`);
+}
 else if (cmd === 'notes') notes(opt('tag', ''));
 else {
-  console.error('usage: node scripts/release.mjs check --tag <tag> | check --self-test | assets --tag <tag> [--out dist] | notes --tag <tag>');
+  console.error('usage: node scripts/release.mjs check --tag <tag> | check --self-test | assets --tag <tag> [--out dist] |\n' +
+    '  system --tag <tag> --system <system> [--from dist] [--engine <dir>] [--out dist] | sums --dir dist | verify --tag <tag> --dir dist | notes --tag <tag>');
   process.exit(2);
 }

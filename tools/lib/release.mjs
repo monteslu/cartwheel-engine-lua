@@ -1,6 +1,7 @@
-// Where the tools find what a game is packed with, in a checkout of this repository and in a released tools
-// archive alike: the player cart, the engine's asset packer for this machine, the bytecode compiler and the
-// native player. What is not there already is downloaded once into a cache, each file checked against its
+// Where the tools find what a game is packed with, in a checkout of this repository, in a released tools
+// archive and in a release's archive for one system (cartwheel-lua-<v>-<target>, which carries everything: player/,
+// engine/bin/cwpack, native/<target>/) alike: the player cart, the engine's asset packer for this machine, the
+// bytecode compiler and the native player. What is not there already is downloaded once into a cache, each file checked against its
 // SHA-256 (scripts/deps.lock pins the engine's and wasmcart-native's; a release's own files are pinned by the
 // release.json its tools archive carries).
 import { createHash } from 'node:crypto';
@@ -37,6 +38,28 @@ export function release() {
   const f = join(ROOT, 'release.json');
   if (existsSync(f)) return { released: true, ...JSON.parse(readFileSync(f, 'utf8')) };
   return { released: false, version: `${engineVersion()}-dev`, engine: engineVersion(), players: {} };
+}
+
+/**
+ * The systems a release has an archive for (cartwheel-lua-<version>-<system>), each with the names the engine's SDK,
+ * wasmcart-native and Node give it. sdk null: the engine release ships no SDK for it, and the archive's asset packer
+ * is built from the engine's source (scripts/build-cwpack.sh).
+ */
+export const SYSTEMS = {
+  'linux-x64': { sdk: 'linux-x64', native: 'linux-x86_64', ext: 'tar.gz', exe: 'cartwheel-lua' },
+  'linux-arm64': { sdk: 'linux-arm64', native: 'linux-aarch64', ext: 'tar.gz', exe: 'cartwheel-lua' },
+  'macos-arm64': { sdk: 'macos-arm64', native: 'macos-aarch64', ext: 'tar.gz', exe: 'cartwheel-lua' },
+  'macos-x64': { sdk: null, native: 'macos-x86_64', ext: 'tar.gz', exe: 'cartwheel-lua' },
+  'windows-x64': { sdk: 'windows-x64', native: 'windows-x86_64', ext: 'zip', exe: 'cartwheel-lua.exe' },
+};
+/** a system's archive in a release */
+export const systemArchive = (version, system) => `cartwheel-lua-${version}-${system}.${SYSTEMS[system].ext}`;
+/** the system (a SYSTEMS key) of the machine the tools run on */
+export function hostSystem(platform = process.platform, arch = process.arch) {
+  const os = { linux: 'linux', darwin: 'macos', win32: 'windows' }[platform];
+  const s = `${os}-${arch === 'arm64' && os === 'windows' ? 'x64' : arch}`;
+  if (!SYSTEMS[s]) throw new Error(`no cartwheel-lua archive for ${platform} ${arch} (there are: ${Object.keys(SYSTEMS).join(', ')})`);
+  return s;
 }
 
 /** the engine SDK target of the machine the tools run on (the hosts the engine ships its asset packer for) */
@@ -97,6 +120,10 @@ export async function findCwpack({ given = process.env.CWL_CWPACK, say = () => {
     if (!existsSync(cwpack)) throw new Error(`no asset packer at ${cwpack}`);
     return { cwpack, engineRoot: resolve(dirname(cwpack), '..') };
   }
+  // a system's archive carries the packer for its system (Intel Macs included: built from the engine's source)
+  for (const exe of ['cwpack', 'cwpack.exe']) {
+    if (existsSync(join(ROOT, 'engine', 'bin', exe))) return { cwpack: join(ROOT, 'engine', 'bin', exe), engineRoot: join(ROOT, 'engine') };
+  }
   const host = hostTarget(), exe = host.startsWith('windows') ? 'cwpack.exe' : 'cwpack';
   const local = join(ROOT, 'deps', 'cartwheel-sdk', host);
   if (existsSync(join(local, 'bin', exe))) return { cwpack: join(local, 'bin', exe), engineRoot: local };
@@ -134,6 +161,11 @@ export async function findPlayer(kind, { given = process.env.CWL_PLAYER, say = (
   }
   const p = rel.players[kind];
   if (!p) throw new Error(`release.json names no ${kind} player`);
+  const bundled = join(ROOT, 'player', p.file); // a system's archive carries both players
+  if (existsSync(bundled)) {
+    if (sha256(readFileSync(bundled)) !== p.sha256) throw new Error(`${bundled}: its SHA-256 is not the one release.json names: refused (unpack the archive again)`);
+    return bundled;
+  }
   return cached(join(cacheDir(), rel.version, p.file), `https://github.com/${REPO}/releases/download/v${rel.version}/${p.file}`, p.sha256, say);
 }
 
@@ -153,6 +185,8 @@ export async function findNativePlayer(target, { say = () => {} } = {}) {
   if (!pin) throw new Error(`wasmcart-native has no release archive for ${target} (it has: ${nativeTargets().join(', ')})`);
   const dir = join(cacheDir(), `wasmcart-native-${pin.version}`, target), stamp = join(dir, '.sha256');
   const exe = target.startsWith('windows') ? 'wasmcart-run.exe' : 'wasmcart-run';
+  const bundled = join(ROOT, 'native', target); // a system's archive carries its own system's player
+  if (existsSync(join(bundled, exe))) return { dir: bundled, exe, version: pin.version };
   if (!existsSync(join(dir, exe)) || !existsSync(stamp) || readFileSync(stamp, 'utf8').trim() !== pin.sha256) {
     const buf = await download(pin.url, pin.sha256, say);
     rmSync(dir, { recursive: true, force: true });

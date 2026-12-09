@@ -4,17 +4,62 @@ Write [cartwheel](https://github.com/monteslu/cartwheel-engine) games in Lua. A 
 Lua 5.4 and the [lua-wasm-jit](https://github.com/monteslu/lua-wasm-jit) runtime JIT) runs a game's `.lua`
 files and assets, so changing a game needs no compiler, and a running game picks up edits as they are saved.
 
-A game maker needs Node and a text editor, on Linux, macOS or Windows. The whole engine API is there as the table
-`cw` (2,912 of the engine's and three.c's 2,974 public functions at engine 0.117.8).
+## Quick start
 
-## Install
+Download the archive for your system from the [latest release](https://github.com/monteslu/cartwheel-engine-lua/releases/latest)
+(`<v>` is its version):
+
+| System | File |
+|---|---|
+| Linux x64 | `cartwheel-lua-<v>-linux-x64.tar.gz` |
+| Linux arm64 | `cartwheel-lua-<v>-linux-arm64.tar.gz` |
+| macOS, Apple silicon | `cartwheel-lua-<v>-macos-arm64.tar.gz` |
+| macOS, Intel | `cartwheel-lua-<v>-macos-x64.tar.gz` |
+| Windows x64 | `cartwheel-lua-<v>-windows-x64.zip` |
+
+The link is `https://github.com/monteslu/cartwheel-engine-lua/releases/download/v<v>/<file>`. Unpack it and make a
+game. Nothing else to install: the archive holds the `cartwheel-lua` command, the native player, the asset packer,
+the player carts, the starter template and the docs.
+
+```sh
+tar -xzf cartwheel-lua-<v>-linux-x64.tar.gz      # on Windows: extract the .zip
+cd cartwheel-lua-<v>-linux-x64
+./cartwheel-lua new mygame                        # cartwheel-lua.exe on Windows
+./cartwheel-lua run mygame                        # the game in a window
+```
+
+Now edit `mygame/main.lua` and save: the running game takes the change where it stands, with its state kept. An
+error shows on screen with its file and line, and the game keeps the code it had until a save that works.
+
+```sh
+./cartwheel-lua pack mygame --release             # mygame/build/mygame.wasc
+./cartwheel-lua export mygame                     # mygame/build/export/: a game folder to give away
+```
+
+A `.wasc` is a [wasmcart](https://github.com/wasmcart/wasmcart) cart: the same file runs in any wasmcart host, in a
+browser, under Node, in the native players and in RetroArch. `export` puts it beside a native player with a
+launcher, for this system or another (`--target all`).
+
+Then: [docs/api](docs/api/README.md) (every call of the `cw` table), the examples (`examples/glowyard` is a whole
+game in one Lua file and one scene file; `examples/lanterntrail`, `examples/tramontane` and `examples/pirates`
+are larger), [docs/dev-loop.md](docs/dev-loop.md) (what a reload keeps), and [AGENTS.md](AGENTS.md) for coding
+agents (the same loop through romdev). `cartwheel-lua help` lists the commands.
+
+macOS: a file downloaded in a browser is marked as from the internet, and the unsigned program is refused; clear
+the mark with `xattr -dr com.apple.quarantine cartwheel-lua-<v>-macos-*` (a download with `curl` has none).
+
+## With Node instead
+
+The whole engine API is there as the table `cw` (2,912 of the engine's and three.c's 2,974 public functions at
+engine 0.117.8). The same tools run under Node 20 or later on any system:
 
 1. Install [Node.js](https://nodejs.org) 20 or later.
 2. Download `cartwheel-lua-tools-<version>.zip` from a [release](https://github.com/monteslu/cartwheel-engine-lua/releases)
    and unpack it anywhere.
 
 That is all. The first pack downloads the player cart and the engine's asset packer for your machine into a cache
-(each checked against its SHA-256); nothing is compiled. Below, `tools/` is the directory in that archive.
+(each checked against its SHA-256); nothing is compiled. Below, `tools/` is the directory in that archive, and
+`node tools/cartwheel-lua.mjs` is the `cartwheel-lua` command.
 
 ## Make a game
 
@@ -104,6 +149,9 @@ of it.
 | `examples/glowyard/` | a second game, of Lua and a scene file alone, with surfaces and lights the starter game has none of |
 | `patches/three.c/` | three.c's runtime program builder made to load the engine's shading parts, build shadow casters, and say what it built |
 | `scripts/release.mjs`, `.github/workflows/` | a release's rules, files and notes; the CI and release workflows |
+| `tools/cartwheel-lua.mjs`, `tools/sea-main.cjs` | the `cartwheel-lua` command (new, run, pack, export, dev), and the entry point that makes it a program with Node built in for each system's archive (`scripts/release.mjs system`; `.github/workflows/systems.yml` builds each on its own system and uses it there) |
+| `cmake/cwpack/`, `scripts/build-cwpack.sh` | the engine's asset packer built alone from the pinned engine source, for the system the engine ships no SDK for (Intel Macs); on Linux it packs the same carts, byte for byte, as the SDK's |
+| `AGENTS.md` | how a coding agent makes a game with this: romdev, the dev loop, the rules |
 | `patches/lua-wasm-jit/` | what the JIT needs inside a threaded cart (its modules import shared memory); `math.fround` computed inline by compiled code; shifts inline, bitwise operations kept in locals by specialized code and integer `for` loops prepared inline (a game's rules are made of them); the time compiling takes, for the player's debug fields; a limit on the modules compiled a frame (the player sets 3 once a game is loaded, so the functions that turn hot in the same frame do not stall it together; a function run a thousand times within one frame is compiled at once); each with its test and must-fail builds |
 | `player/search.c` | the engine's game-tree search over rules written in Lua, bound by hand: a state can be a Lua table, and a call from the search into a rule is a plain call out of stack slots (16 ns where the generated shape took 45) |
 | `examples/lanterntrail/` | the starter game, Lantern Trail, in Lua, with the starter's checks |
