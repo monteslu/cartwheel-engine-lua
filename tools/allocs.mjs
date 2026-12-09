@@ -14,6 +14,10 @@
 //      a frame allocates, and the lines that allocate most, as file:line with bytes a frame and how often.
 // The hook switches compiled code off while it is set (the JIT never runs under a hook), so the times of look 2's
 // frames mean nothing; look 1 is done first, on the cart as it runs.
+// The probe's own tables are garbage to the player, which then steps the collector every frame of look 2; each step
+// shrinks the Lua stack and its call records, and they grow back in the next frame: about 700 bytes at the first call
+// of a tick and 36 bytes (one call record) where the calls go deepest. A game whose list shows only those allocates
+// nothing itself: look 1's count of frames that allocated (taken without the probe) is the one to go by.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Romdev } from './lib/romdev.mjs';
@@ -94,7 +98,7 @@ try {
   const parts = String(text).replace(/^"|"$/g, '').split('|');
   const total = +parts[0];
   result.allocs = { frames, kb_a_frame: +(total / frames).toFixed(4), lines: parts.slice(1).map((p) => { const [at, kb, hits] = p.split(' '); return { at, bytes_a_frame: +(+kb * 1024 / frames).toFixed(1), times_a_frame: +(+hits / frames).toFixed(2) }; }) };
-  console.log(`allocations: ${(total * 1024 / frames).toFixed(0)} bytes a frame over ${frames} frames (the collector stopped, compiled code off under the hook)`);
+  console.log(`allocations: ${(total * 1024 / frames).toFixed(0)} bytes a frame over ${frames} frames under the probe (compiled code off; about 700 bytes at a tick's first call and 36 bytes at the deepest calls are the stack and its call records growing back after the collector step the probe itself causes)`);
   for (const l of result.allocs.lines) console.log(`  ${l.at.padEnd(44)} ${String(l.bytes_a_frame).padStart(9)} bytes a frame, ${l.times_a_frame} times`);
 } finally {
   await r.close();
