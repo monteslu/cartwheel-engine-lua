@@ -77,14 +77,14 @@ A native program of a Lua game is its cart inside wasmcart-native's player: the 
 on V8, in a window. Measured on the whole game, that is as fast as or faster than a player compiled natively with
 plain Lua. Nothing is compiled, so any desktop target can be made on any machine: `linux-x86_64`, `linux-aarch64`,
 `macos-aarch64`, `macos-x86_64`, `windows-x86_64` (the targets wasmcart-native releases a player for;
-`scripts/deps.lock` pins the release, 0.17.0, and each archive's SHA-256), or their release names `linux-x64`,
+`scripts/deps.lock` pins the release, 0.17.1, and each archive's SHA-256), or their release names `linux-x64`,
 `linux-arm64`, `macos-arm64`, `macos-x64`, `windows-x64`. Without `--release`, `--target all` is the five.
 
 Without `--release` the export is a folder: the player (`wasmcart-run`), its `wgpu/` directory, `<name>.wasc`, a
 launcher (`<name>`, `<name>.command` on macOS, `<name>.bat` on Windows) and a `README.txt`. `--zip` also
 writes a `.zip` of it.
 
-With wasmcart-native 0.17.0, the pinned release, the game runs on WebGPU (Vulkan on Linux, Metal on macOS,
+With wasmcart-native 0.17.1, the pinned release, the game runs on WebGPU (Vulkan on Linux, Metal on macOS,
 Direct3D 12 on Windows) or on OpenGL ES (`WASMCART_NO_WGPU=1`), and takes the dev loop's requests while it runs
 (`--debug-file`: `cartwheel-lua run`). Both backends drew the starter game right on Linux (a pool run of the
 linux-x64 archive); the macOS and Windows players are run only by CI's systems job (`.github/workflows/systems.yml`).

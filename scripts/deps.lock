@@ -24,11 +24,11 @@ cartwheel-sdk:macos-arm64 https://github.com/monteslu/cartwheel-engine/releases/
 cartwheel-sdk:windows-x64 https://github.com/monteslu/cartwheel-engine/releases/download/v0.121.0/cartwheel-sdk-0.121.0-windows-x64.tar.gz v0.121.0 2a1f7d44f030138c8cf9c10984f114ae28c64f9df272984b3a67dbf110ee1c72
 # The native player a packed game is exported with (tools/export-native.mjs: the cart runs in wasmcart-native),
 # one archive a target, as that project releases them:
-wasmcart-native:linux-x86_64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.0/wasmcart-native-linux-x86_64.tar.gz v0.17.0 3ed3379f6bf0c32e507c8ef796a4e5b74282ae6aa77eac93bbd66116090677a1
-wasmcart-native:linux-aarch64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.0/wasmcart-native-linux-aarch64.tar.gz v0.17.0 c20f4b3ae882a1ed2290c8836460f4be667bdf1214f6048588f43cc7067a9b51
-wasmcart-native:macos-aarch64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.0/wasmcart-native-macos-aarch64.tar.gz v0.17.0 e09326246aec415ee7bde9d4d5e4aa9e103dc249dfafbdf3da39c35d45ece6e9
-wasmcart-native:macos-x86_64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.0/wasmcart-native-macos-x86_64.tar.gz v0.17.0 2c9f2d55e05164e6715f73a621772197c9f3b6bb1add21dbc4f9e7032f25e1ab
-wasmcart-native:windows-x86_64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.0/wasmcart-native-windows-x86_64.zip v0.17.0 3ed19fe60d0c307d507ddf8a3af5782b2c9660cf68211d8c4917776da5773958
+wasmcart-native:linux-x86_64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.1/wasmcart-native-linux-x86_64.tar.gz v0.17.1 2255d0a758f48be61e52985a9d30e1b57c74c52a4eac5bc911cdfe580245ea05
+wasmcart-native:linux-aarch64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.1/wasmcart-native-linux-aarch64.tar.gz v0.17.1 ed2f047939629ad9fe0baddd08e9d814f0ade053dc1cebc39db1491685276ff9
+wasmcart-native:macos-aarch64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.1/wasmcart-native-macos-aarch64.tar.gz v0.17.1 a4c77b7a894c8667f768b83c52476ece0bc4c94c06e3b7d1f5e908d366349ef6
+wasmcart-native:macos-x86_64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.1/wasmcart-native-macos-x86_64.tar.gz v0.17.1 a376a4f6bd155137444bdd2d50bf44e82ed680967912caa39c893f4dd78ecf8c
+wasmcart-native:windows-x86_64 https://github.com/wasmcart/wasmcart-native/releases/download/v0.17.1/wasmcart-native-windows-x86_64.zip v0.17.1 d8da4f8dbe4d7232693871b604557b9ae27154f71f5ea9ef7dd953d70c728a18
 # The Node runtime each system's cartwheel-lua command is built on (a single executable application: this Node with
 # the command's entry point in it, scripts/release.mjs `system`), one archive a system as nodejs.org publishes them.
 # The machine that builds an archive runs this same Node version (the entry point's blob is made by it).
