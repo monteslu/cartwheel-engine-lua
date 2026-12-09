@@ -97,7 +97,9 @@ target_include_directories(cw_toolcore PUBLIC ${E}/include ${E}/src/resource ${E
 target_link_libraries(cw_toolcore PUBLIC meshoptimizer m Threads::Threads)
 
 set(_cwp ${E}/tools/cwpack)
-add_executable(cwpack ${_cwp}/main.c ${_cwp}/util.c ${_cwp}/import_gltf.c ${_cwp}/import_retarget.c ${_cwp}/import_texture.c
-  ${_cwp}/import_audio.c ${_cwp}/import_font.c ${_cwp}/basis_enc.cpp)
+# every C file of the tool (an engine release that adds an importer adds a file here), the encoder's C++ side
+file(GLOB _cwp_c ${_cwp}/*.c)
+list(FILTER _cwp_c EXCLUDE REGEX "basis_stub\\.c$") # the cart build's stand-in for the encoder
+add_executable(cwpack ${_cwp_c} ${_cwp}/basis_enc.cpp)
 target_include_directories(cwpack PRIVATE ${_cwp} ${DEPS}/meshoptimizer/extern ${_bu}/zstd ${T3}/include)
 target_link_libraries(cwpack PRIVATE cw_toolcore cw_lz4 cw_basisu_encoder three cw_opus cw_ogg cw_miniaudio m)
