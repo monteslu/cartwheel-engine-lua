@@ -11,7 +11,7 @@
 //   node tests/check.mjs [--gpu gl|webgpu|both] [--cart <file.wasc>] [--no-control]
 //
 // romdev must be running (npx romdevtools: AGENTS.md); ROMDEV_URL names another server. Pictures: out/check/.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -76,7 +76,9 @@ if (!argv.includes('--no-control')) {
   // the control: the game with an error at the end of main.lua, packed and checked the same way: it must fail
   const copy = join(ROOT, 'build', 'control', 'game');
   rmSync(copy, { recursive: true, force: true });
-  cpSync(ROOT, copy, { recursive: true, filter: (src) => !/[\\/](build|out|\.git|\.cartwheel-lua|\.cwcache|node_modules)$/.test(src) });
+  for (const n of readdirSync(ROOT)) {
+    if (!/^(build|out|\.git|\.cartwheel-lua|\.cwcache|node_modules)$/.test(n)) cpSync(join(ROOT, n), join(copy, n), { recursive: true });
+  }
   writeFileSync(join(copy, 'main.lua'), readFileSync(join(copy, 'main.lua'), 'utf8') + '\nerror("the control: a game that stops with an error")\n');
   const c = packRelease(copy, join(ROOT, 'build', 'control', `${app}.wasc`));
   for (const gpu of gpus) {
