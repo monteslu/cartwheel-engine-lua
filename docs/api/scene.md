@@ -390,10 +390,11 @@ Create a node of a registered type, not yet in any tree. name may be NULL
 ### cw.node_free
 
 ```lua
-cw.node_free(n)
+cw.node_free(node)
 ```
 
-- `n`: node (cw_node)
+Written by hand (player/bind.c): frees a node and everything under it; the functions of its connections are released at the
+frame's end
 
 C: `void cw_node_free(cw_node n)`
 
@@ -1003,7 +1004,7 @@ editor resolve it); may be NULL for code-only connections.
 cw.disconnect(connection)
 ```
 
-- `connection`: integer
+Written by hand (player/bind.c): ends a connection made with cw.connect and releases its function
 
 C: `void cw_disconnect(uint64_t connection)`
 

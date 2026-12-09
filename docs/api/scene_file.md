@@ -287,12 +287,11 @@ the runner's tree; NULL before the app starts
 ### cw.scene_app_change_scene
 
 ```lua
-ok = cw.scene_app_change_scene(path, reread)
+cw.scene_app_change_scene(path [, reread]) -> boolean
 ```
 
-- `path`: string
-- `reread`: boolean
-- returns `ok`: boolean
+Written by hand (player/bind.c): changes the scene; the old scene's nodes are gone, and the
+functions of their connections are released at the frame's end
 
 C: `bool cw_scene_app_change_scene(const char *path, bool reread)`
 
