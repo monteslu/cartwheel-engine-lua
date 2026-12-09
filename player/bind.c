@@ -581,12 +581,13 @@ static int l_story_save(lua_State *L) {
 
 typedef struct cell { cw_debug_type type; uint32_t count; void *p; } cell;
 /* cw.debug_field(name [, type, count]) -> cell: a named value the debug channel reads: `count` numbers of type "i32"
- * (the default), "u32", "f32" or "f64". The engine reads C memory, so Lua writes it through cw.debug_set. */
+ * (the default), "u32", "f32" or "f64", or text of up to `count` bytes ("bytes": a JSON report a check reads). The
+ * engine reads C memory, so Lua writes it through cw.debug_set. */
 static int l_debug_field(lua_State *L) {
   const char *name = cw_intern(luaL_checkstring(L, 1)), *t = luaL_optstring(L, 2, "i32");
   uint32_t count = (uint32_t)luaL_optinteger(L, 3, 1);
   cell *c = lua_newuserdatauv(L, sizeof *c, 0);
-  c->type = !strcmp(t, "f32") ? CW_DBG_F32 : !strcmp(t, "f64") ? CW_DBG_F64 : !strcmp(t, "u32") ? CW_DBG_U32 : CW_DBG_I32;
+  c->type = !strcmp(t, "f32") ? CW_DBG_F32 : !strcmp(t, "f64") ? CW_DBG_F64 : !strcmp(t, "u32") ? CW_DBG_U32 : !strcmp(t, "bytes") ? CW_DBG_BYTES : CW_DBG_I32;
   c->count = count ? count : 1;
   c->p = calloc(c->count, 8);
   cw_debug_field(name, c->p, c->type, c->count);
@@ -594,12 +595,40 @@ static int l_debug_field(lua_State *L) {
   luaL_ref(L, LUA_REGISTRYINDEX);
   return 1;
 }
-/* cw.debug_set(cell, value [, index]): writes a cell made by cw.debug_field (index from 0) */
+static void debug_set_one(lua_State *L, cell *c, uint32_t i, int v) {
+  switch (c->type) {
+    case CW_DBG_F32: ((float *)c->p)[i] = (float)lua_tonumber(L, v); break;
+    case CW_DBG_F64: ((double *)c->p)[i] = lua_tonumber(L, v); break;
+    case CW_DBG_U32: ((uint32_t *)c->p)[i] = (uint32_t)(lua_isinteger(L, v) ? lua_tointeger(L, v) : (lua_Integer)lua_tonumber(L, v)); break;
+    default: ((int32_t *)c->p)[i] = (int32_t)(lua_isinteger(L, v) ? lua_tointeger(L, v) : lua_isboolean(L, v) ? lua_toboolean(L, v) : (lua_Integer)lua_tonumber(L, v)); break;
+  }
+}
+/* cw.debug_set(cell, value [, index]): writes a cell made by cw.debug_field (index from 0); a "bytes" cell takes a
+ * string (cut to the cell's size, always ending in a zero byte). A table as the value writes its items from `index`
+ * on in one call (an array a game keeps and publishes every frame). */
 static int l_debug_set(lua_State *L) {
   cell *c = lua_touserdata(L, 1);
   uint32_t i = (uint32_t)luaL_optinteger(L, 3, 0);
   if (!c || i >= c->count) return luaL_argerror(L, 3, "index outside the cell");
+  if (lua_istable(L, 2) && c->type != CW_DBG_BYTES) {
+    uint32_t n = (uint32_t)lua_rawlen(L, 2);
+    if (n > c->count - i) n = c->count - i;
+    for (uint32_t k = 0; k < n; k++) {
+      lua_rawgeti(L, 2, (lua_Integer)k + 1);
+      debug_set_one(L, c, i + k, -1);
+      lua_pop(L, 1);
+    }
+    return 0;
+  }
   switch (c->type) {
+    case CW_DBG_BYTES: {
+      size_t n = 0;
+      const char *s = luaL_checklstring(L, 2, &n);
+      if (n > c->count - 1) n = c->count - 1;
+      memcpy(c->p, s, n);
+      ((char *)c->p)[n] = 0;
+      break;
+    }
     case CW_DBG_F32: ((float *)c->p)[i] = (float)lua_tonumber(L, 2); break;
     case CW_DBG_F64: ((double *)c->p)[i] = lua_tonumber(L, 2); break;
     case CW_DBG_U32: ((uint32_t *)c->p)[i] = (uint32_t)(lua_isinteger(L, 2) ? lua_tointeger(L, 2) : (lua_Integer)lua_tonumber(L, 2)); break;
@@ -740,8 +769,72 @@ static int l_peek(lua_State *L) {
   else if (!strcmp(k, "i16")) lua_pushinteger(L, ((const int16_t *)p)[i]);
   else if (!strcmp(k, "u32")) lua_pushinteger(L, ((const uint32_t *)p)[i]);
   else if (!strcmp(k, "i32")) lua_pushinteger(L, ((const int32_t *)p)[i]);
+  else if (!strcmp(k, "i64")) lua_pushinteger(L, (lua_Integer)((const int64_t *)p)[i]);
   else if (!strcmp(k, "ptr")) cwl_push_ptr(L, ((void *const *)p)[i]);
-  else return luaL_argerror(L, 2, "f32, f64, i8, u8, i16, u16, i32, u32 or ptr");
+  else return luaL_argerror(L, 2, "f32, f64, i8, u8, i16, u16, i32, u32, i64 or ptr");
+  return 1;
+}
+/* one item of a poke: the value at stack index v written as item i of kind k at p */
+static inline bool poke_one(lua_State *L, char *p, const char *k, lua_Integer i, int v) {
+  switch (k[0]) {
+    case 'f':
+      if (k[1] == '3') ((float *)p)[i] = (float)lua_tonumber(L, v);
+      else ((double *)p)[i] = lua_tonumber(L, v);
+      return true;
+    case 'u': case 'i': {
+      lua_Integer n = lua_isinteger(L, v) ? lua_tointeger(L, v) : lua_isboolean(L, v) ? lua_toboolean(L, v) : (lua_Integer)lua_tonumber(L, v);
+      switch (k[1]) {
+        case '8': ((uint8_t *)p)[i] = (uint8_t)n; return true;
+        case '1': ((uint16_t *)p)[i] = (uint16_t)n; return true;
+        case '3': ((uint32_t *)p)[i] = (uint32_t)n; return true;
+        case '6': ((uint64_t *)p)[i] = (uint64_t)n; return true;
+      }
+      return false;
+    }
+    case 'p': ((void **)p)[i] = cwl_to_ptr(L, v); return true;
+  }
+  return false;
+}
+/* cw.poke(pointer, kind, index, value [, count]): writes one number into a C array the engine gave or a block made by
+ * cw.buffer: kind as cw.peek's ("f32", "f64", "i8", "u8", "i16", "u16", "i32", "u32", "i64" or "ptr"), index counts
+ * items from 0. With a table as the value its first `count` items (all of them when left out) are written from
+ * `index` on, in one call: the moves a rules callback lists for the engine's search, a score per player. Nothing
+ * checks the bounds. */
+static int l_poke(lua_State *L) {
+  char *p = cwl_to_ptr(L, 1);
+  const char *k = luaL_checkstring(L, 2);
+  lua_Integer i = luaL_checkinteger(L, 3);
+  if (!p) return luaL_argerror(L, 1, "a pointer");
+  if (lua_istable(L, 4)) {
+    lua_Integer n = luaL_opt(L, luaL_checkinteger, 5, (lua_Integer)lua_rawlen(L, 4));
+    for (lua_Integer j = 0; j < n; j++) {
+      lua_rawgeti(L, 4, j + 1);
+      if (!poke_one(L, p, k, i + j, -1)) return luaL_argerror(L, 2, "f32, f64, i8, u8, i16, u16, i32, u32, i64 or ptr");
+      lua_pop(L, 1);
+    }
+    return 0;
+  }
+  if (!poke_one(L, p, k, i, 4)) return luaL_argerror(L, 2, "f32, f64, i8, u8, i16, u16, i32, u32, i64 or ptr");
+  return 0;
+}
+/* cw.buffer(bytes) -> pointer: a zeroed block of memory owned by Lua, for the calls that take a pointer to bytes and for
+ * cw.peek, cw.poke and cw.hash32_at (a state kept in the byte layout a C game hashes) */
+static int l_buffer(lua_State *L) {
+  lua_Integer n = luaL_checkinteger(L, 1);
+  if (n < 1 || n > 1 << 28) return luaL_argerror(L, 1, "1 to 268435456");
+  void *p = lua_newuserdatauv(L, (size_t)n, 0);
+  memset(p, 0, (size_t)n);
+  luaL_setmetatable(L, STRUCT_MT);
+  return 1;
+}
+/* cw.hash32_at(pointer, length [, h]) -> integer: the engine's cw_hash32 (FNV-1a, chainable; h is cw.HASH32_INIT when
+ * left out) over `length` bytes at a pointer: cw.hash32 takes a string, which a game that hashes a block every tick
+ * would have to build every tick */
+static int l_hash32_at(lua_State *L) {
+  const void *p = cwl_to_ptr(L, 1);
+  lua_Integer n = luaL_checkinteger(L, 2);
+  if (!p || n < 0) return luaL_argerror(L, 1, "a pointer and a length");
+  lua_pushinteger(L, (lua_Integer)cw_hash32(p, (size_t)n, (uint32_t)luaL_optinteger(L, 3, (lua_Integer)CW_HASH32_INIT)));
   return 1;
 }
 /* cw.bytes(pointer, length) -> string: a copy of `length` bytes at a pointer the engine gave */
@@ -764,7 +857,7 @@ static const luaL_Reg cw_hand[] = {
   /* what Lua needs besides */
   H(node_id), H(node_set_float), H(node_set_vec3), H(node_set_color), H(t3_object_get), H(t3_object_set), H(t3_object_matrix_world),
   H(t3_mesh_bounding_box), H(t3_instanced_mesh_count), H(res_gltf_animation_count), H(res_gltf_animation), H(shell_game_save_i32),
-  H(debug_set), H(error), H(warn), H(info), H(clock), H(nop), H(new), H(at), H(get), H(set), H(read), H(write), H(sizeof), H(peek), H(bytes),
+  H(debug_set), H(error), H(warn), H(info), H(clock), H(nop), H(new), H(at), H(get), H(set), H(read), H(write), H(sizeof), H(peek), H(poke), H(buffer), H(hash32_at), H(bytes),
   { NULL, NULL }
 };
 

@@ -167,7 +167,7 @@ Written by hand in `player/bind.c`: what Lua needs that is no engine function.
 - `cw.res_gltf_animation_count(res) -> integer`: how many animations a loaded glTF resource has; nothing when it did not load
 - `cw.res_gltf_animation(res, index) -> pointer, string`: the clip (for cw.anim_from_t3_clip) and its name; index from 0
 - `cw.shell_game_save_i32(index [, value]) -> integer`: the game's save data (cw_shell_game_save) as 32-bit integers: reads slot `index` (from 0), writing it first when a value is given. game_save_size is in bytes (4 a slot).
-- `cw.debug_set(cell, value [, index])`: writes a cell made by cw.debug_field (index from 0)
+- `cw.debug_set(cell, value [, index])`: writes a cell made by cw.debug_field (index from 0); a "bytes" cell takes a string (cut to the cell's size, always ending in a zero byte). A table as the value writes its items from `index` on in one call (an array a game keeps and publishes every frame).
 - `cw.error(message)`: logs at error level (the engine's cw_error)
 - `cw.warn(message)`: logs at warning level (the engine's cw_warn)
 - `cw.info(message)`: logs at info level (the engine's cw_info)
@@ -181,6 +181,9 @@ Written by hand in `player/bind.c`: what Lua needs that is no engine function.
 - `cw.write(pointer, type, table)`: writes the fields the table has into a C struct (the others keep their values)
 - `cw.sizeof(type) -> integer`: the size in bytes of a C struct
 - `cw.peek(pointer, kind, index) -> number`: one number of a C array the engine gave: kind is "f32", "f64", "i8", "u8", "i16", "u16", "i32", "u32" or "ptr"; index counts items from 0. Nothing checks the bounds: the count comes from the call that gave the pointer.
+- `cw.poke(pointer, kind, index, value [, count])`: writes one number into a C array the engine gave or a block made by cw.buffer: kind as cw.peek's ("f32", "f64", "i8", "u8", "i16", "u16", "i32", "u32", "i64" or "ptr"), index counts items from 0. With a table as the value its first `count` items (all of them when left out) are written from `index` on, in one call: the moves a rules callback lists for the engine's search, a score per player. Nothing checks the bounds.
+- `cw.buffer(bytes) -> pointer`: a zeroed block of memory owned by Lua, for the calls that take a pointer to bytes and for cw.peek, cw.poke and cw.hash32_at (a state kept in the byte layout a C game hashes)
+- `cw.hash32_at(pointer, length [, h]) -> integer`: the engine's cw_hash32 (FNV-1a, chainable; h is cw.HASH32_INIT when left out) over `length` bytes at a pointer: cw.hash32 takes a string, which a game that hashes a block every tick would have to build every tick
 - `cw.bytes(pointer, length) -> string`: a copy of `length` bytes at a pointer the engine gave
 
 ## Not bound

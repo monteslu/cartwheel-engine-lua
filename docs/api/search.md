@@ -307,7 +307,7 @@ A table with these fields wherever a call takes the struct; `cw.new`, `cw.get`, 
 - `undo`: function, called as fn(state, move): optional: takes apply back exactly; minimax then works on one state instead of a copy per ply
 - `turn`: function, called as fn(state) -> integer: who decides next: 0..players-1, or CW_SEARCH_CHANCE. Not asked at terminal states
 - `terminal`: function, called as fn(state) -> boolean
-- `evaluate`: not available from Lua (a function pointer (a parameter it cannot pass on)): every player's value of the state, from that player's view (see the top of this file)
+- `evaluate`: function, called as fn(state, score): every player's value of the state, from that player's view (see the top of this file)
 - `hash`: function, called as fn(state) -> integer: optional: the transposition table key (whose turn it is included). NULL with copy NULL: cw_hash_bytes over the state's bytes, seed 0; NULL with a copy: no table
 - `chance`: function, called as fn(state, rng): optional: resolves a pending chance event in place from rng (a die rolled, a card drawn)
 - `priority`: function, called as fn(state, move) -> number: optional: move ordering for minimax, higher first (stable: equal priorities keep the list order)

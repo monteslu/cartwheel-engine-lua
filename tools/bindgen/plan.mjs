@@ -508,7 +508,10 @@ export function planTrampoline(model, def, tname, structs, uses, via = null) {
   for (let i = 0; i < P.length; i++) {
     if (i === ui) continue;
     const p = P[i], r = model.resolve(p), nm = names[i];
-    if (p.variadic || p.dims.length) return fail('a parameter it cannot pass on');
+    if (p.variadic) return fail('a parameter it cannot pass on');
+    // an array parameter is a pointer to its first item (float score[4]): Lua gets the pointer, and reads or fills the
+    // items with cw.peek and cw.poke
+    if (p.dims.length) { push.push(`cwl_push_ptr(L, ${nm});`); n++; luaArgs.push(nm); continue; }
     if (p.ptr === 0) {
       if (isScalar(r)) { push.push(pushScalar(r, nm)); n++; luaArgs.push(nm); continue; }
       if (r.k === 'flat') { push.push(...pushFlat(r, nm)); n += r.leaves.length; luaArgs.push(...r.leaves.map((l) => `${nm}_${leafName(l.path)}`)); continue; }

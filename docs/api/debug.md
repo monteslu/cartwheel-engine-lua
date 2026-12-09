@@ -24,7 +24,8 @@ cw.debug_field(name [, type, count]) -> cell
 ```
 
 Written by hand (player/bind.c): a named value the debug channel reads: `count` numbers of type "i32"
-(the default), "u32", "f32" or "f64". The engine reads C memory, so Lua writes it through cw.debug_set.
+(the default), "u32", "f32" or "f64", or text of up to `count` bytes ("bytes": a JSON report a check reads). The
+engine reads C memory, so Lua writes it through cw.debug_set.
 
 C: `void cw_debug_field(const char *name, void *ptr, cw_debug_type type, uint32_t len)`
 

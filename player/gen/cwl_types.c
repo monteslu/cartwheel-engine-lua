@@ -351,6 +351,15 @@ static bool cwl_tr_cw_search_game_terminal(const void *state, void *user) {
   lua_pop(L, 1);
   return ret_;
 }
+static void cwl_tr_cw_search_game_evaluate(const void *state, float score[CW_SEARCH_MAX_PLAYERS], void *user) {
+  lua_State *L = cwl_L;
+  lua_rawgeti(L, LUA_REGISTRYINDEX, (int)(intptr_t)user);
+  { const TValue *fv = ttistable(s2v(L->top.p - 1)) ? luaH_getshortstr(hvalue(s2v(L->top.p - 1)), cwl_k[1206]) : NULL; if (!fv || !ttisfunction(fv)) { lua_pop(L, 1); return; } setobj2s(L, L->top.p - 1, fv); }
+  luaL_checkstack(L, 10, NULL);
+  cwl_push_ptr(L, state);
+  cwl_push_ptr(L, score);
+  cwl_call(2, 0, "cw_search_game_evaluate");
+}
 static uint64_t cwl_tr_cw_search_game_hash(const void *state, void *user) {
   lua_State *L = cwl_L;
   lua_rawgeti(L, LUA_REGISTRYINDEX, (int)(intptr_t)user);
@@ -15806,6 +15815,7 @@ void cwl_rd_cw_search_game(lua_State *L, Table *t, cw_search_game *out) {
   if ((v = cwl_fld(t, cwl_k[1203]))) { if (ttisfunction(v)) { out->undo = cwl_tr_cw_search_game_undo; cb = 1; } }
   if ((v = cwl_fld(t, cwl_k[1204]))) { if (ttisfunction(v)) { out->turn = cwl_tr_cw_search_game_turn; cb = 1; } }
   if ((v = cwl_fld(t, cwl_k[1205]))) { if (ttisfunction(v)) { out->terminal = cwl_tr_cw_search_game_terminal; cb = 1; } }
+  if ((v = cwl_fld(t, cwl_k[1206]))) { if (ttisfunction(v)) { out->evaluate = cwl_tr_cw_search_game_evaluate; cb = 1; } }
   if ((v = cwl_fld(t, cwl_k[712]))) { if (ttisfunction(v)) { out->hash = cwl_tr_cw_search_game_hash; cb = 1; } }
   if ((v = cwl_fld(t, cwl_k[1207]))) { if (ttisfunction(v)) { out->chance = cwl_tr_cw_search_game_chance; cb = 1; } }
   if ((v = cwl_fld(t, cwl_k[63]))) { if (ttisfunction(v)) { out->priority = cwl_tr_cw_search_game_priority; cb = 1; } }
@@ -15816,7 +15826,7 @@ void cwl_rd_cw_search_game(lua_State *L, Table *t, cw_search_game *out) {
 
 void cwl_wr_cw_search_game(lua_State *L, const cw_search_game *in) {
   luaL_checkstack(L, 8, NULL);
-  lua_createtable(L, 0, 13);
+  lua_createtable(L, 0, 14);
   lua_pushinteger(L, (lua_Integer)in->players);
   cwl_setk(L, cwl_k[656]);
   lua_pushinteger(L, (lua_Integer)in->state_size);
