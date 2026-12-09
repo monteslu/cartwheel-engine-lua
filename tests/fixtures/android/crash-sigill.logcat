@@ -1,0 +1,32 @@
+12-09 19:30:45.899   521   552 I ActivityManager: Start proc 3644:org.example.mygame/u0a192 for next-top-activity {org.example.mygame/dev.wasmcart.player.WasmcartActivity}
+12-09 19:30:46.928  3644  3644 I wasmcart: bundled cart copied (11872338 bytes)
+12-09 19:30:48.463  3644  3721 I wasmcart: loaded 2182 controller mappings
+12-09 19:30:48.520  3644  3721 I wasmcart: window surface depth 24 stencil 8 (direct present available)
+12-09 19:30:48.520  3644  3721 I wasmcart: display 640x320, GL: OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+12-09 19:30:52.778  3644  3721 I wasmcart: wasmcart: no WebGPU (this build of wasmcart-native has no WebGPU support (no /system/bin/arm64/wgpu/wgpu_bridge.cjs)); the cart also imports GL, so it runs on GL
+12-09 19:30:52.812  3644  3721 I wasmcart: wasmcart: GL imports registered (239 functions, Android Emulator OpenGL ES Translator (Google SwiftShader))
+12-09 19:30:52.842  3644  3721 I wasmcart: wasmcart: imported memory env.memory: 2048 pages, max 16384, shared
+12-09 19:30:53.126  3644  3721 I wasmcart: wasmcart: threaded cart (wasi.thread-spawn); threads run as node workers
+12-09 19:30:53.128  3644  3721 I wasmcart: wasmcart: stubbed missing import env.wc_debug_mark (returns 0)
+12-09 19:30:53.134  3644  3721 I wasmcart: wasmcart: stubbed missing import wasi_snapshot_preview1.fd_renumber (returns 0)
+12-09 19:30:54.344  3644  3721 E ndk_translation: Undefined instruction 0x88e2fe00 at 0x0000002028babec4
+12-09 19:30:54.344  3644  3721 F libc    : Fatal signal 4 (SIGILL), code -6 (SI_TKILL) in tid 3721 (SDLThread), pid 3644 (SDLActivity)
+12-09 19:30:54.477  4172  4172 I crash_dump64: obtaining output fd from tombstoned, type: kDebuggerdTombstoneProto
+12-09 19:30:54.481   195   195 I tombstoned: received crash request for pid 3721
+12-09 19:30:54.483  4172  4172 I crash_dump64: performing dump of process 3644 (target tid = 3721)
+12-09 19:30:55.068  4172  4172 F DEBUG   : *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+12-09 19:30:55.068  4172  4172 F DEBUG   : Build fingerprint: 'google/sdk_gphone64_x86_64/emu64xa:14/UE1A.230829.050/12077443:userdebug/dev-keys'
+12-09 19:30:55.068  4172  4172 F DEBUG   : Revision: '0'
+12-09 19:30:55.068  4172  4172 F DEBUG   : ABI: 'x86_64'
+12-09 19:30:55.068  4172  4172 F DEBUG   : Timestamp: 2026-12-09 19:30:54.490857993+0000
+12-09 19:30:55.068  4172  4172 F DEBUG   : Process uptime: 9s
+12-09 19:30:55.068  4172  4172 F DEBUG   : Cmdline: org.example.mygame
+12-09 19:30:55.068  4172  4172 F DEBUG   : pid: 3644, tid: 3721, name: SDLThread  >>> org.example.mygame <<<
+12-09 19:30:55.068  4172  4172 F DEBUG   : uid: 10192
+12-09 19:30:55.068  4172  4172 F DEBUG   : signal 4 (SIGILL), code -6 (SI_TKILL), fault addr --------
+12-09 19:30:55.068  4172  4172 F DEBUG   : 2 total frames
+12-09 19:30:55.068  4172  4172 F DEBUG   : backtrace:
+12-09 19:30:55.069  4172  4172 F DEBUG   :       #00 pc 00000000000b7f77  /apex/com.android.runtime/lib64/bionic/libc.so (tgkill+7) (BuildId: fa337969c798946280caa45e2d71a2e7)
+12-09 19:30:55.069  4172  4172 F DEBUG   :       #01 pc 00000000000564b7  <anonymous:74838ba94000>
+12-09 19:30:55.096   195   195 E tombstoned: Tombstone written to: tombstone_00
+12-09 19:30:55.197   521   915 I ActivityManager: Process org.example.mygame (pid 3644) has died: fg  TOP 

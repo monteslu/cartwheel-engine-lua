@@ -197,6 +197,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v8
         with:
           name: release-android-arm64
@@ -206,15 +209,14 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Install, start, and the game is still running 30 s later with its cart loaded (x86_64 image running the arm64 APK)
+      - name: Install, start, and 30 s later the game is still running with its cart loaded and nothing crashed (a native crash fails with its tombstone printed)
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
           emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: |
-            id=$(sed -n 's/^ *app_id *= *//p' project.cwproj) && adb install -r apk/*.apk && adb logcat -c && adb shell monkey -p "$id" -c android.intent.category.LAUNCHER 1 && sleep 30 && adb logcat -d > logcat.txt; grep -iE 'wasmcart' logcat.txt | tail -20; adb shell pidof "$id" || (tail -80 logcat.txt; exit 1)
+          script: node tests/android-launch.mjs apk --logcat logcat.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:

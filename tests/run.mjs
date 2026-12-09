@@ -84,6 +84,20 @@ function staticChecks() {
   check(['scripts/release.mjs', 'check', '--self-test']);
   check(['tests/export.mjs']);
   control('a release whose Windows package carries another game\'s cart', ['tests/export.mjs', '--control', 'other-cart'], /FAIL export: mygame-0\.1\.0-windows-x64\.zip: its cart is not the released \.wasc/);
+  // the template's emulator check (CI's android-launch job), on logcats of a real emulator run: a launch that loaded
+  // its cart passes, and so does one where some other process crashed; the arm64 APK's SIGILL under the x86_64
+  // image's ARM translation, and a launch whose cart never loaded, must fail
+  const alog = join(ROOT, 'tests/fixtures/android'), launch = 'templates/starter/tests/android-launch.mjs';
+  const adir = mkdtempSync(join(ROOT, 'out', 'android-launch-'));
+  try {
+    const ok = readFileSync(join(alog, 'ok.logcat'), 'utf8');
+    check([launch, '--check', join(alog, 'ok.logcat')]);
+    writeFileSync(join(adir, 'other.logcat'), ok + '12-09 19:30:58.000   901   933 F libc    : Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR) in tid 933 (binder), pid 901 (vendor.thing)\n');
+    check([launch, '--check', join(adir, 'other.logcat')]);
+    control('the emulator check on the arm64 APK\'s crash (SIGILL in the ARM translation)', [launch, '--check', join(alog, 'crash-sigill.logcat')], /FAIL android launch: native crash: Fatal signal 4 \(SIGILL\)[^\n]*/);
+    writeFileSync(join(adir, 'noload.logcat'), ok.split('\n').filter((l) => !l.includes('wasmcart: imported memory')).join('\n'));
+    control('the emulator check on a launch whose cart never loaded', [launch, '--check', join(adir, 'noload.logcat')], /its cart never loaded/);
+  } finally { rmSync(adir, { recursive: true, force: true }); }
 }
 function packedChecks() {
   check(['tests/packed.mjs', ...opt('gpu'), '--control', join(ROOT, 'examples/lanterntrail/build-pergame/cart-wgpu/carts/lanterntrail.wasc')]);

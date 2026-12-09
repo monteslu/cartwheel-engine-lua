@@ -91,7 +91,8 @@ game did (with a `Terrain3D`, `terrain.bc7_device`: GL and WebGPU compress the t
 
 CI (`.github/workflows/ci.yml`) cannot run romdev (no GPU); it packages the cart for every platform, starts the
 Linux packages headless on Mesa's software drivers (`tests/launch.mjs`), checks every package carries the released
-cart (`tests/contents.mjs`), and installs the APK on an emulator. Run `node tests/check.mjs` before you push.
+cart (`tests/contents.mjs`), and installs the APK on an emulator (`tests/android-launch.mjs`: still running 30 s on, cart
+loaded, and a native crash fails with its tombstone printed). Run `node tests/check.mjs` before you push.
 
 ## 5. Cart art (launchers)
 

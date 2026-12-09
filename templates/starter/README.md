@@ -42,7 +42,7 @@ tools archive; the player carts and native players when they are first needed) i
 | `cartwheel-lua.lock` | the cartwheel-lua release the game is built with |
 | `scripts/cwl.mjs` | runs that release's tools: `pack`, `dev`, `export-native` |
 | `scripts/package.mjs` | the release packages, as CI makes them |
-| `tests/` | the checks: `check.mjs` (romdev), `launch.mjs` (Linux packages), `contents.mjs` (every package) |
+| `tests/` | the checks: `check.mjs` (romdev), `launch.mjs` (Linux packages), `contents.mjs` (every package), `android-launch.mjs` (the APK on an emulator) |
 
 The engine's calls are the table `cw` (`cw_node_get` in the engine's C documentation is `cw.node_get`); the API
 reference is in the cartwheel-lua release (`cartwheel-lua-api-docs-<version>.zip`, or `docs/api/` in its

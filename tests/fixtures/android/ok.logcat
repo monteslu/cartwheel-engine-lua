@@ -1,0 +1,11 @@
+12-09 19:30:45.899   521   552 I ActivityManager: Start proc 3644:org.example.mygame/u0a192 for next-top-activity {org.example.mygame/dev.wasmcart.player.WasmcartActivity}
+12-09 19:30:46.928  3644  3644 I wasmcart: bundled cart copied (11872338 bytes)
+12-09 19:30:48.463  3644  3721 I wasmcart: loaded 2182 controller mappings
+12-09 19:30:48.520  3644  3721 I wasmcart: window surface depth 24 stencil 8 (direct present available)
+12-09 19:30:48.520  3644  3721 I wasmcart: display 640x320, GL: OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+12-09 19:30:52.778  3644  3721 I wasmcart: wasmcart: no WebGPU (this build of wasmcart-native has no WebGPU support (no /system/bin/arm64/wgpu/wgpu_bridge.cjs)); the cart also imports GL, so it runs on GL
+12-09 19:30:52.812  3644  3721 I wasmcart: wasmcart: GL imports registered (239 functions, Android Emulator OpenGL ES Translator (Google SwiftShader))
+12-09 19:30:52.842  3644  3721 I wasmcart: wasmcart: imported memory env.memory: 2048 pages, max 16384, shared
+12-09 19:30:53.126  3644  3721 I wasmcart: wasmcart: threaded cart (wasi.thread-spawn); threads run as node workers
+12-09 19:30:53.128  3644  3721 I wasmcart: wasmcart: stubbed missing import env.wc_debug_mark (returns 0)
+12-09 19:30:53.134  3644  3721 I wasmcart: wasmcart: stubbed missing import wasi_snapshot_preview1.fd_renumber (returns 0)
