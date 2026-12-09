@@ -57,6 +57,14 @@ void cwl_signals_touch(void);                              /* nodes were freed: 
 void cwl_signals_frame(lua_State *L);                      /* the end of a frame */
 extern uint32_t cwl_signals_live;
 
+/* search.c: the engine's game-tree search over rules written in Lua (the cw.search_* calls bound by hand) */
+int l_search_new(lua_State *L);
+int l_search_free(lua_State *L);
+int l_search_start(lua_State *L);
+int l_search_step(lua_State *L);
+int l_search_run(lua_State *L);
+int l_search_start_background(lua_State *L);
+
 /* programs.c (a player with its own programs, CWL_FULL_PLAYER): its debug fields */
 void cwl_programs_fields(void);
 

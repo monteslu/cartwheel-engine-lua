@@ -15,8 +15,8 @@
 -- nothing to press now. The driver presses until the match log moves (the rules took a decision), then thinks
 -- again. A CPU that presses MAX_PRESSES times without the move landing is a bug: it stops the game.
 --
--- The search runs the rules' Lua functions through boardkit/bk_game.lua's search_game: the same moves, values and
--- keys the C rules give, so the same seed finds the same move after the same number of ticks.
+-- The search runs the rules' Lua functions themselves (cw.search_new takes the rules table: its states are tables): the
+-- same moves, values and keys the C rules give, so the same seed finds the same move after the same number of ticks.
 local cw = cw
 local bk = require "boardkit.bk_game"
 local bk_match = require "boardkit.bk_match"
@@ -26,18 +26,6 @@ M.MAX_PRESSES = 400
 local IDLE, THINK, PRESS = 0, 1, 2
 local THINK_TICKS, GAP = { 45, 30, 24 }, { 10, 7, 5 }
 
--- one search game a rules table (its callbacks are the same for every seat and every decision)
-local games = setmetatable({}, { __mode = "k" })
-local function search_game(g)
-  local e = games[g]
-  if not e then
-    local sg, begin = bk.search_game(g)
-    e = { sg = sg, begin = begin, root = cw.buffer(8) } -- root: the block cw.search_start is told to copy from
-    games[g] = e
-  end
-  return e
-end
-
 -- d: level (0 Easy, 1 Normal, 2 Hard), kind (cw.SEARCH_MINIMAX by default), options (cw.search_level_options(level,
 -- kind) when left out), units_per_tick (4000), think_ticks, press_gap, seed, next_press
 function M.new(g, d)
@@ -45,7 +33,7 @@ function M.new(g, d)
   local lv = d.level or 0
   lv = lv < 0 and 0 or lv > 2 and 2 or lv
   local c = {
-    g = g, sgame = search_game(g),
+    g = g, sg = g.search or g, -- the game as the search is given it
     o = d.options or cw.search_level_options(lv, d.kind or cw.SEARCH_MINIMAX),
     units_per_tick = d.units_per_tick and d.units_per_tick > 0 and d.units_per_tick or 4000,
     think_ticks = d.think_ticks and d.think_ticks > 0 and d.think_ticks or THINK_TICKS[lv + 1],
@@ -57,7 +45,7 @@ function M.new(g, d)
     v1 = { action = 0, strength = 1 }, v2 = { action = 0, strength = 1 },
   }
   c.none, c.one, c.two = {}, { c.v1 }, { c.v1, c.v2 }
-  c.search = cw.search_new(c.sgame.sg, c.o)
+  c.search = cw.search_new(c.sg, c.o)
   if not c.search then error("bk_cpu.new: cw.search_new refused the game (a required function missing)") end
   return c
 end
@@ -93,9 +81,8 @@ function M.tick(c, m, seat)
   if c.phase == IDLE then
     c.o.seed = bk.seed_mix(c.seed ~ seat, bk_match.hash(m))
     cw.search_free(c.search) -- the seed is per decision: a new search with it
-    c.sgame.begin(bk_match.state(m))
-    c.search = cw.search_new(c.sgame.sg, c.o)
-    if not cw.search_start(c.search, c.sgame.root) then error("bk_cpu: the search refused the seat's own turn (terminal or chance)") end
+    c.search = cw.search_new(c.sg, c.o)
+    if not cw.search_start(c.search, bk_match.state(m)) then error("bk_cpu: the search refused the seat's own turn (terminal or chance)") end
     c.phase = THINK
     c.ticks = 0
     c.move = bk.MOVE_NONE

@@ -901,6 +901,8 @@ static const luaL_Reg cw_hand[] = {
   H(tree_group), H(node_get_prop), H(node_props), H(node_walk), H(connect), H(disconnect), H(node_free), H(scene_app_change_scene), H(t3_object_traverse), H(t3_cube_texture_new), H(t3_gltf_parse),
   H(audio_render), H(nav_take_path), H(nav_take_path_links), H(quality_lever_add), H(shell_init), H(shell_split), H(save_open),
   H(save_read), H(story_save), H(debug_field), H(debug_command),
+  /* the game-tree search over rules written in Lua (search.c) */
+  H(search_new), H(search_free), H(search_start), H(search_step), H(search_run), H(search_start_background),
   /* what Lua needs besides */
   H(node_id), H(node_set_float), H(node_set_vec3), H(node_set_color), H(t3_object_get), H(t3_object_set), H(t3_object_matrix_world),
   H(t3_mesh_bounding_box), H(t3_mesh_set_material), H(t3_instanced_mesh_count), H(res_gltf_animation_count), H(res_gltf_animation), H(shell_game_save_i32),
@@ -951,5 +953,10 @@ int cwl_open_cw(lua_State *L) {
   lua_createtable(L, 0, 4096);
   cwl_gen_open(L);
   luaL_setfuncs(L, cw_hand, 0); /* after the generated ones: a hand-written name wins */
+#ifdef CW_SEARCH_FEWER_CALLS /* a search.h newer than the API data the constants are generated from (cmake -DCWL_SEARCH_SRC) */
+  lua_pushinteger(L, CW_SEARCH_VISIT_CHANCE), lua_setfield(L, -2, "SEARCH_VISIT_CHANCE");
+  lua_pushinteger(L, CW_SEARCH_VISIT_TERMINAL), lua_setfield(L, -2, "SEARCH_VISIT_TERMINAL");
+  lua_pushinteger(L, CW_SEARCH_VISIT_LEAF), lua_setfield(L, -2, "SEARCH_VISIT_LEAF");
+#endif
   return 1;
 }

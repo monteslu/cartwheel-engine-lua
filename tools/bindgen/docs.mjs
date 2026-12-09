@@ -22,11 +22,12 @@ function retName(r, i, all) {
 }
 const typeText = (a) => `${a.type}${a.of ? ` (${a.of})` : a.ctype && !/^(int|float|double|bool|unsigned|size_t|u?int\d+_t)$/.test(a.ctype) ? ` (${a.ctype})` : ''}`;
 
-/** The hand-written bindings' entries: the comment starting "cw.name(" above each function in player/bind.c. */
-export function handDocs(path = PATHS.hand) {
-  const src = readFileSync(path, 'utf8');
+/** The hand-written bindings' entries: the comment starting "cw.name(" above each function in player/bind.c and in
+ * player/search.c (the game-tree search, whose functions bind.c's table names). */
+export function handDocs(paths = [PATHS.hand, PATHS.hand.replace(/bind\.c$/, 'search.c')]) {
+  const src = [paths].flat().map((p) => readFileSync(p, 'utf8')).join('\n');
   const out = new Map();
-  for (const m of src.matchAll(/\/\*\s*(cw\.(\w+)\([^]*?)\*\/\s*static int l_(\w+)\(/g)) {
+  for (const m of src.matchAll(/\/\*\s*(cw\.(\w+)\([^]*?)\*\/\s*(?:static )?int l_(\w+)\(/g)) {
     const text = m[1].split('\n').map((l) => l.replace(/^\s*\* ?/, '').trimEnd()).join('\n').trim();
     const cut = text.indexOf(': ');
     out.set(m[3], { sig: cut < 0 ? text : text.slice(0, cut), doc: cut < 0 ? '' : text.slice(cut + 2) });

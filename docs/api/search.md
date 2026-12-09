@@ -110,12 +110,19 @@ mistakes, the defaults (depth 64, 200000 nodes). A game tunes from there.
 ### cw.search_new
 
 ```lua
-search = cw.search_new(game, options)
+cw.search_new(game, options) -> search | nil
 ```
 
-- `game`: table|pointer (cw_search_game), or nil: nil is NULL
-- `options`: table|pointer (cw_search_options), or nil: nil is NULL
-- returns `search`: pointer (cw_search): nil when the function gives NULL
+Written by hand (player/bind.c): the engine's game-tree search over a game whose rules are Lua functions.
+`game` is a table: players, and cw_search_game's functions by their names. With new_state() in it a state is a Lua
+table: new_state() -> state, copy(dst, src), moves(state, out) -> n (out[1..n]), apply(state, move),
+undo(state, move), turn(state) -> seat or cw.SEARCH_CHANCE, terminal(state) -> boolean, evaluate(state, score)
+(score[1..players]), hash(state) -> integer, priority(state, move) -> number, outcomes(state, out, weight) -> n,
+chance(state, rng), playout(state, moves, n, rng) -> move; turn and terminal may each be the name of a field of the
+state instead (the field is the answer, read without a call). Without new_state a state is state_size bytes and the
+functions get pointers as the C ones do (moves(state, out, cap), evaluate(state, score), outcomes(state, out, weight,
+cap): cw.poke fills them). `options` is a table of cw_search_options' fields or nil. nil when a required function is
+missing. A rule that raises an error ends the cw.search_* call that reached it.
 
 C: `cw_search *cw_search_new(const cw_search_game *game, const cw_search_options *options)`
 
@@ -127,10 +134,10 @@ state_size is out of range
 ### cw.search_free
 
 ```lua
-cw.search_free(s)
+cw.search_free(search)
 ```
 
-- `s`: pointer (cw_search)
+Written by hand (player/bind.c): frees a search (nil is a no-op); its state tables are kept for the game's next search
 
 C: `void cw_search_free(cw_search *s)`
 
@@ -141,12 +148,11 @@ waits for a background search first; NULL is a no-op
 ### cw.search_start
 
 ```lua
-ok = cw.search_start(s, state)
+cw.search_start(search, state) -> boolean
 ```
 
-- `s`: pointer (cw_search)
-- `state`: string|pointer: bytes: a string, or a pointer; the function reads as many as its other arguments say
-- returns `ok`: boolean
+Written by hand (player/bind.c): starts a search for the seat to move in `state` (a state table, or bytes
+for a game without new_state), which is copied; false when the state is terminal or a chance node
 
 C: `bool cw_search_start(cw_search *s, const void *state)`
 
@@ -158,13 +164,11 @@ state is terminal or a chance node; a root with one legal move is done at once. 
 ### cw.search_step
 
 ```lua
-ok = cw.search_step(s, ms, nodes)
+cw.search_step(search, ms, nodes) -> boolean
 ```
 
-- `s`: pointer (cw_search)
-- `ms`: number
-- `nodes`: integer
-- returns `ok`: boolean
+Written by hand (player/bind.c): one slice of work, until `nodes` more positions (0: no limit) or `ms`
+milliseconds (0: none); true when the answer is final (cw.search_result has it)
 
 C: `bool cw_search_step(cw_search *s, float ms, int64_t nodes)`
 
@@ -176,13 +180,10 @@ gone, or the search is done. true when the answer is final.
 ### cw.search_run
 
 ```lua
-ok, move = cw.search_run(s, state)
+cw.search_run(search, state) -> boolean, move
 ```
 
-- `s`: pointer (cw_search)
-- `state`: string|pointer: bytes: a string, or a pointer; the function reads as many as its other arguments say
-- returns `ok`: boolean
-- returns `move`: integer
+Written by hand (player/bind.c): starts and runs to the end; the chosen move
 
 C: `bool cw_search_run(cw_search *s, const void *state, cw_search_move *move)`
 
@@ -193,12 +194,11 @@ Starts and runs to the end on the calling thread; the chosen move in *move (may 
 ### cw.search_start_background
 
 ```lua
-ok = cw.search_start_background(s, state)
+cw.search_start_background(search, state)
 ```
 
-- `s`: pointer (cw_search)
-- `state`: string|pointer: bytes: a string, or a pointer; the function reads as many as its other arguments say
-- returns `ok`: boolean
+Written by hand (player/bind.c): refused with an error: the rules are Lua functions, which run on the main
+thread only. Spread the search over ticks with cw.search_start and cw.search_step
 
 C: `bool cw_search_start_background(cw_search *s, const void *state)`
 
