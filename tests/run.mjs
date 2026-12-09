@@ -79,6 +79,7 @@ function staticChecks() {
   control('packing a game whose roots list no main.lua', ['tests/pack.mjs', '--control', 'missing-root'], /lists no main\.lua/);
   control('a release pack of a .lua file that does not compile', ['tests/pack.mjs', '--control', 'syntax'], /main\.lua:\d+: syntax error[^\n]*/);
   control('packing onto a file that is no cart', ['tests/pack.mjs', '--control', 'not-a-cart'], /is not a ZIP archive/);
+  if (process.platform === 'linux') control('the asset packer with Windows\' rename, twice into one staging with main.lua changed', ['tests/pack.mjs', '--control', 'windows-rename'], /cwpack: cannot write \S*assets\/main\.lua/);
   // the release rules: a tag's engine part is the pinned SDK's, and the changelog has its section
   check(['scripts/release.mjs', 'check', '--self-test']);
   check(['tests/export.mjs']);

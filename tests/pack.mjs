@@ -3,10 +3,11 @@
 // asset packer, its tools/stage-assets.mjs and tools/cart-controls.mjs, and wasmcart's pack tool, run here the
 // way cw_add_app runs them), and its manifest says the same.
 //
-//   node tests/pack.mjs [--player <player.wasc>] [--control same|bytecode|missing-root|syntax|not-a-cart]
+//   node tests/pack.mjs [--player <player.wasc>] [--control same|bytecode|missing-root|syntax|not-a-cart|windows-rename]
 //
 // Also: a release pack's .lua files are bytecode and everything else is unchanged; packing twice gives the same
-// archive byte for byte; the tar reader the tools download with unpacks the engine SDK's own archive to the same
+// archive byte for byte; two packs in a row into one staging (dev then release, release then dev) give the second
+// one's archive, with the packer renaming as on Windows (tests/windows-rename.c, on Linux); the tar reader the tools download with unpacks the engine SDK's own archive to the same
 // asset packer the build fetched. Each --control runs one case that must fail and exits 1 when it does (as it
 // must): tests/run.mjs static runs them all.
 import { spawnSync } from 'node:child_process';
@@ -15,7 +16,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readZip, untar } from '../tools/lib/archive.mjs';
-import { hostTarget } from '../tools/lib/release.mjs';
+import { findCwpack, hostTarget } from '../tools/lib/release.mjs';
 import { pack } from '../tools/pack.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,6 +29,14 @@ const host = join(ROOT, 'deps/cartwheel-sdk', hostTarget()), cartSdk = join(ROOT
 const dir = join(ROOT, 'out', `pack-test-${process.pid}`);
 let failed = 0;
 const say = (ok, line) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); };
+/** tests/windows-rename.c built into dir (LD_PRELOAD it: the asset packer then renames as on Windows), or null off Linux or with no C compiler */
+const windowsRename = (into) => {
+  if (process.platform !== 'linux') return null;
+  const so = join(into, 'windows-rename.so');
+  if (existsSync(so)) return so;
+  const r = spawnSync('cc', ['-shared', '-fPIC', '-o', so, join(ROOT, 'tests/windows-rename.c'), '-ldl'], { encoding: 'utf8' });
+  return r.status === 0 ? so : null;
+};
 const player = resolve(opt('player', ['dev', 'release'].map((k) => join(ROOT, 'build/player', `player-${k}.wasc`)).find((f) => existsSync(f)) || ''));
 if (!existsSync(player)) { console.error('pack test: no player cart (./build.sh builds build/player/player-dev.wasc; or --player <file>)'); process.exit(2); }
 mkdirSync(dir, { recursive: true });
@@ -44,6 +53,22 @@ try {
     writeFileSync(join(dir, 'g/main.lua'), readFileSync(join(dir, 'g/main.lua'), 'utf8') + '\nthis is not lua(\n');
     await pack({ game: join(dir, 'g'), player, release: true, out: join(dir, 'x.wasc') });
     process.exit(0);
+  }
+  if (control === 'windows-rename') {
+    // the packer alone, twice into one directory with main.lua changed between: with Windows' rename it must stop
+    // ("cannot write .../assets/main.lua"), as it did on Windows before tools/pack.mjs cleared its staging
+    const shim = windowsRename(dir);
+    if (!shim) { console.log('pack control windows-rename: needs Linux and a C compiler'); process.exit(0); }
+    cpSync(join(ROOT, 'examples/glowyard'), join(dir, 'g'), { recursive: true, filter: (s) => !/[\\/](build|\.cwcache)$/.test(s) });
+    const { cwpack, engineRoot } = await findCwpack();
+    const packer = () => spawnSync(cwpack, ['--manifest', join(dir, 'g/roots.txt'), '--out', join(dir, 'out'), '--name', 'g', '--engine-root', engineRoot, '-q'],
+      { encoding: 'utf8', env: { ...process.env, LD_PRELOAD: shim } });
+    const one = packer();
+    if (one.status !== 0) { console.log(`pack control windows-rename: the first pack failed: ${one.stderr}`); process.exit(0); }
+    writeFileSync(join(dir, 'g/main.lua'), readFileSync(join(dir, 'g/main.lua'), 'utf8') + '\n-- changed\n');
+    const two = packer();
+    process.stdout.write(two.stderr);
+    process.exit(two.status === 0 ? 0 : 1);
   }
   if (control === 'not-a-cart') {
     writeFileSync(join(dir, 'p.wasc'), 'not a cart');
@@ -97,6 +122,26 @@ try {
   // ── the same input, the same archive ──
   const again = await pack({ game, player, out: join(dir, 'again.wasc'), work: join(dir, 'work2') });
   say(sha(readFileSync(again.out)) === sha(readFileSync(ours.out)), `pack: packing twice gives the same archive byte for byte (${sha(readFileSync(ours.out)).slice(0, 16)})`);
+
+  // ── two packs in a row into one staging, dev then release and release then dev: on Windows the packer cannot
+  //    rename a staged file over one that exists, so the second pack used to stop at the first changed file
+  //    (assets/main.lua, source in one and bytecode in the other). On Linux the packer runs with Windows' rename
+  //    (tests/windows-rename.c), elsewhere with its own. ──
+  const shim = windowsRename(dir);
+  const preload = process.env.LD_PRELOAD;
+  if (shim) process.env.LD_PRELOAD = shim;
+  try {
+    for (const [first, second, want] of [[false, true, rel.out], [true, false, ours.out]]) {
+      const w = join(dir, `work-twice-${second ? 'release' : 'dev'}`);
+      await pack({ game, player, release: first, out: join(dir, 'first.wasc'), work: w });
+      const twice = await pack({ game, player, release: second, out: join(dir, 'second.wasc'), work: w });
+      say(sha(readFileSync(twice.out)) === sha(readFileSync(want)), `pack: ${first ? 'release' : 'dev'} then ${second ? 'release' : 'dev'} into one staging gives the ` +
+        `${second ? 'release' : 'dev'} archive byte for byte${shim ? " (the packer with Windows' rename)" : ''}`);
+    }
+  } finally {
+    if (shim) { if (preload === undefined) delete process.env.LD_PRELOAD; else process.env.LD_PRELOAD = preload; }
+  }
+  if (!shim) console.log("     (not Linux, or no C compiler: the packer runs with this system's own rename)");
 
   // ── the tar reader: the engine SDK's archive unpacks to the asset packer the build fetched ──
   const tgz = join(ROOT, 'deps/.dl', `${hostTarget()}-v${/cartwheel-sdk-([0-9.]+)-/.exec(readFileSync(join(ROOT, 'scripts/deps.lock'), 'utf8'))[1]}.tar.gz`);

@@ -114,6 +114,12 @@ export async function pack(o) {
 
   // the engine's asset packer: what the roots reach, imported into <work>/assets
   mkdirSync(work, { recursive: true });
+  // It writes each staged file to a temporary name and renames that over the old one, and a rename onto a file that
+  // exists fails on Windows: a second pack into the same staging stopped at the first file that had changed
+  // ("cwpack: cannot write .../assets/main.lua" for a release pack after a dev pack, whose main.lua is bytecode, and
+  // for any pack after an edit). So the staging starts empty of what the packer writes; its import cache is the
+  // game's .cwcache, not this directory.
+  for (const f of ['assets', 'manifest.json', 'sources.txt']) rmSync(join(work, f), { recursive: true, force: true });
   const dep = join(work, 'cwpack.d');
   try {
     // the packer finds a directory by its last '/' alone, so Windows paths go to it with forward slashes
