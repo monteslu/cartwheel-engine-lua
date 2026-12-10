@@ -6143,7 +6143,7 @@ The last shader compile / link error, or NULL.
 **numbers**
 
 - `cw.T3_REVISION`: "187"
-- `cw.T3_VERSION`: "0.187.66"
+- `cw.T3_VERSION`: "0.187.67"
 - `cw.T3_DEG2RAD`: 0.017453292519943295f
 - `cw.T3_TEXTURE_UPDATE_RANGES`: 16
 - `cw.T3_COMPRESSED_ARRAY_TEXTURE`: 1
@@ -6824,10 +6824,13 @@ A table with these fields wherever a call takes the struct; `cw.new`, `cw.get`, 
 - `frame`: integer: renderer frame of the last update
 - `version`: integer
 - `_gl`: pointer
-- `_kept_epoch`: integer: internal: the world epoch (t3__world_epoch) and inverses the renderer's last update read, so a render that finds no world matrix changed since (another render of the same frame: the prepass, the colour pass, the transparent pass) keeps bone_matrices as they are; a bone's world matrix written directly, not through an update or t3_object_set_matrix_world, and inverses changed in place are seen at the next world change
+- `_kept_epoch`: integer: internal: the world epoch (t3__world_epoch) and inverses the renderer's last update read, so a render that finds no world matrix changed since (another render of the same frame: the prepass, the colour pass, the transparent pass) keeps bone_matrices as they are; a bone's world matrix written directly, not through an update or t3_object_set_matrix_world, and inverses changed in place are seen at the next world change of that bone. After a world change elsewhere, each bone's world version (_world_version) and object as the last update read them (_kept_wv, _kept_bone): a row whose bone and version are the same keeps its bone matrix
 - `_kept_inv`: pointer
 - `_kept_n`: integer
 - `_kept`: boolean
+- `_kept_wv`: pointer
+- `_kept_bone`: pointer
+- `_kept_cap`: integer
 
 ### t3_skinned_mesh
 

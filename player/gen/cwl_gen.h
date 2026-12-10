@@ -5,7 +5,7 @@
 #define CWL_GEN_H
 #include "../bind.h"
 
-#define CWL_KEY_COUNT 1949
+#define CWL_KEY_COUNT 1952
 extern TString *cwl_k[CWL_KEY_COUNT];
 extern const char *const cwl_key_names[CWL_KEY_COUNT];
 

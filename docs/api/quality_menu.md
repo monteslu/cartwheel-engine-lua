@@ -82,7 +82,7 @@ C: `bool cw_quality_menu_update(void)`
 
 ```text
 Drive it from the frame's raw input (once a frame, however often it is
-called). True while it is open: the page owns this frame's presses, so the
+called; not in the frame it opened, whose press opened it). True while it is open: the page owns this frame's presses, so the
 game's own menu should not act on them.
 ```
 

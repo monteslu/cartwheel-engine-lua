@@ -3,6 +3,22 @@
 Each release is built on one cartwheel engine release and carries its version plus an iteration number:
 `0.117.8-1` is the first release on engine 0.117.8.
 
+## 0.126.3-1
+
+Built on cartwheel engine 0.126.3 (three.c 0.187.67, Lua 5.4.7 with the lua-wasm-jit runtime JIT).
+
+- Moves to engine 0.126.3. Lua games get what the engine releases since 0.121.0 bring: less main-thread work a
+  frame (terrain scatter posed while followers update, animation tracks sampled from the last key, kept morph
+  lists, bone matrices recomputed only for bones that moved), a cheaper velocity pass on WebGPU, a loading screen
+  that never stands still, and Auto as the graphics default: a game that names no quality starts on Auto at High,
+  and the engine measures it every frame by itself.
+- New in `cw`: `cw.quality_forget` (drop a saved graphics choice and go back to the host's preset, else Auto).
+  2,920 of the engine's 2,984 public functions are bound.
+- The fields that say which device drew (`host.terrain.bc7_device`, `cw.gpu.pass_builds`) are no longer compared
+  between GL and WebGPU by the engine's gates, so Lantern Trail's gates no longer leave fields out by name.
+- The starter template packs launcher art from `art/`, and its emulator job fails with the crash printed when the
+  game's process dies.
+
 ## 0.121.0-1
 
 Built on cartwheel engine 0.121.0 (three.c 0.187.66, Lua 5.4.7 with the lua-wasm-jit runtime JIT).

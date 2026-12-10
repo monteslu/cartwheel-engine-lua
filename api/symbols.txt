@@ -1435,6 +1435,7 @@ cw_quality_count both
 cw_quality_cycle both
 cw_quality_cycle_back both
 cw_quality_density both
+cw_quality_forget both
 cw_quality_fsr_sharpness both
 cw_quality_fsr_sharpness_get both
 cw_quality_full_resolution both

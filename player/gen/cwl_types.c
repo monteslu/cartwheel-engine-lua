@@ -160,14 +160,14 @@ const char *const cwl_key_names[CWL_KEY_COUNT] = {
   "layout_passes", "measured", "arranged", "popups", "layout_ms", "has_audio", "audio_rate", "in_water", "mark", "band", "soak", "e",
   "constant", "scissor", "scissor_test", "active_face", "active_mip", "array", "item_size", "normalized", "usage", "update_start", "update_count", "mesh_per_attribute",
   "material_index", "has_background", "background", "background_texture", "environment", "background_intensity", "background_blurriness", "environment_intensity", "background_rotation", "environment_rotation", "bones", "bone_inverses",
-  "bone_count", "bone_matrices", "bone_texture_size", "_kept_epoch", "_kept_inv", "_kept_n", "_kept", "skeleton", "bind_mode", "bind_matrix", "bind_matrix_inverse", "instance_matrix",
-  "instance_color", "_cull", "_isph", "_isph_ver", "_isph_bounds", "_isph_count", "_isph_geometry", "_isph_fixed", "_iblk", "_iblk_n", "_iblk_count", "_iblk_ver",
-  "_iblk_bounds", "_iblk_geometry", "_iblkw", "_iblkw_n", "_iblkw_count", "_iblkw_world", "_iblkw_ver", "_iblkw_bounds", "_iblkw_geometry", "_iruns", "_iruns_nr", "_iruns_count",
-  "_iruns_key", "_iruns_world", "_iruns_ver", "_iruns_geometry", "cameras", "normal_bias", "focus", "map_width", "map_height", "ground_color", "decay", "penumbra",
-  "ies_map", "animations", "animation_count", "name_count", "_owned", "_owned_count", "face_index", "hits", "hit_cap", "_batch", "times", "values",
-  "value_size", "interpolation", "property", "actions", "action_count", "prop_count", "calls", "textures", "gpu_frame", "gpu_timer_supported", "prepass_depth", "prepass_loaded",
-  "instances_culled", "triangle_cull_draws", "triangle_cull_tested", "background_tested", "prepass_alpha", "prepass_equal", "vp_known", "vp_x", "vp_y", "vp_w", "vp_h", "active_unit",
-  "program", "vao", "blend_func_set", "cull", "clear_set",
+  "bone_count", "bone_matrices", "bone_texture_size", "_kept_epoch", "_kept_inv", "_kept_n", "_kept", "_kept_wv", "_kept_bone", "_kept_cap", "skeleton", "bind_mode",
+  "bind_matrix", "bind_matrix_inverse", "instance_matrix", "instance_color", "_cull", "_isph", "_isph_ver", "_isph_bounds", "_isph_count", "_isph_geometry", "_isph_fixed", "_iblk",
+  "_iblk_n", "_iblk_count", "_iblk_ver", "_iblk_bounds", "_iblk_geometry", "_iblkw", "_iblkw_n", "_iblkw_count", "_iblkw_world", "_iblkw_ver", "_iblkw_bounds", "_iblkw_geometry",
+  "_iruns", "_iruns_nr", "_iruns_count", "_iruns_key", "_iruns_world", "_iruns_ver", "_iruns_geometry", "cameras", "normal_bias", "focus", "map_width", "map_height",
+  "ground_color", "decay", "penumbra", "ies_map", "animations", "animation_count", "name_count", "_owned", "_owned_count", "face_index", "hits", "hit_cap",
+  "_batch", "times", "values", "value_size", "interpolation", "property", "actions", "action_count", "prop_count", "calls", "textures", "gpu_frame",
+  "gpu_timer_supported", "prepass_depth", "prepass_loaded", "instances_culled", "triangle_cull_draws", "triangle_cull_tested", "background_tested", "prepass_alpha", "prepass_equal", "vp_known", "vp_x", "vp_y",
+  "vp_w", "vp_h", "active_unit", "program", "vao", "blend_func_set", "cull", "clear_set",
 };
 
 static bool cwl_tr_cw_director_desc_ray(t3_vec3 a, t3_vec3 b, float *t, void *user) {
@@ -21486,10 +21486,10 @@ void cwl_rd_t3_animation_mixer(lua_State *L, Table *t, t3_animation_mixer *out) 
   if ((v = cwl_fld(t, cwl_k[36]))) { out->_kind = (uint32_t)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[37]))) { out->_refs = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[394]))) { out->root = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1923]))) { out->actions = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1924]))) { out->action_count = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1926]))) { out->actions = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1927]))) { out->action_count = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1179]))) { out->props = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1925]))) { out->prop_count = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1928]))) { out->prop_count = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[837]))) { out->time = (float)cwl_tnum(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1502]))) { out->time_scale = (float)cwl_tnum(v, 0); }
 }
@@ -21504,13 +21504,13 @@ void cwl_wr_t3_animation_mixer(lua_State *L, const t3_animation_mixer *in) {
   cwl_push_ptr(L, in->root);
   cwl_setk(L, cwl_k[394]);
   cwl_push_ptr(L, in->actions);
-  cwl_setk(L, cwl_k[1923]);
+  cwl_setk(L, cwl_k[1926]);
   lua_pushinteger(L, (lua_Integer)in->action_count);
-  cwl_setk(L, cwl_k[1924]);
+  cwl_setk(L, cwl_k[1927]);
   cwl_push_ptr(L, in->props);
   cwl_setk(L, cwl_k[1179]);
   lua_pushinteger(L, (lua_Integer)in->prop_count);
-  cwl_setk(L, cwl_k[1925]);
+  cwl_setk(L, cwl_k[1928]);
   lua_pushnumber(L, (lua_Number)in->time);
   cwl_setk(L, cwl_k[837]);
   lua_pushnumber(L, (lua_Number)in->time_scale);
@@ -21522,10 +21522,10 @@ static int fg_t3_animation_mixer(lua_State *L, const t3_animation_mixer *in, int
     case 36: lua_pushinteger(L, (lua_Integer)in->_kind); return 1;
     case 37: lua_pushinteger(L, (lua_Integer)in->_refs); return 1;
     case 394: cwl_push_ptr(L, in->root); return 1;
-    case 1923: cwl_push_ptr(L, in->actions); return 1;
-    case 1924: lua_pushinteger(L, (lua_Integer)in->action_count); return 1;
+    case 1926: cwl_push_ptr(L, in->actions); return 1;
+    case 1927: lua_pushinteger(L, (lua_Integer)in->action_count); return 1;
     case 1179: cwl_push_ptr(L, in->props); return 1;
-    case 1925: lua_pushinteger(L, (lua_Integer)in->prop_count); return 1;
+    case 1928: lua_pushinteger(L, (lua_Integer)in->prop_count); return 1;
     case 837: lua_pushnumber(L, (lua_Number)in->time); return 1;
     case 1502: lua_pushnumber(L, (lua_Number)in->time_scale); return 1;
   }
@@ -21538,10 +21538,10 @@ static int fs_t3_animation_mixer(lua_State *L, t3_animation_mixer *out, int k, c
     case 36: { out->_kind = (uint32_t)cwl_tint(v, 0); } return 1;
     case 37: { out->_refs = (int)cwl_tint(v, 0); } return 1;
     case 394: { out->root = cwl_tptr(v); } return 1;
-    case 1923: { out->actions = cwl_tptr(v); } return 1;
-    case 1924: { out->action_count = (int)cwl_tint(v, 0); } return 1;
+    case 1926: { out->actions = cwl_tptr(v); } return 1;
+    case 1927: { out->action_count = (int)cwl_tint(v, 0); } return 1;
     case 1179: { out->props = cwl_tptr(v); } return 1;
-    case 1925: { out->prop_count = (int)cwl_tint(v, 0); } return 1;
+    case 1928: { out->prop_count = (int)cwl_tint(v, 0); } return 1;
     case 837: { out->time = (float)cwl_tnum(v, 0); } return 1;
     case 1502: { out->time_scale = (float)cwl_tnum(v, 0); } return 1;
   }
@@ -21552,7 +21552,7 @@ void cwl_rd_t3_array_camera(lua_State *L, Table *t, t3_array_camera *out) {
   const TValue *v;
   (void)L;
   if ((v = cwl_fld(t, cwl_k[391]))) { if (ttistable(v)) cwl_rd_t3_camera(L, hvalue(v), &out->base); }
-  if ((v = cwl_fld(t, cwl_k[1900]))) { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->cameras / sizeof out->cameras[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->cameras[k] = cwl_tptr(e); } } }
+  if ((v = cwl_fld(t, cwl_k[1903]))) { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->cameras / sizeof out->cameras[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->cameras[k] = cwl_tptr(e); } } }
   if ((v = cwl_fld(t, cwl_k[187]))) { out->count = (int)cwl_tint(v, 0); }
 }
 
@@ -21563,7 +21563,7 @@ void cwl_wr_t3_array_camera(lua_State *L, const t3_array_camera *in) {
   cwl_setk(L, cwl_k[391]);
   lua_createtable(L, (int)(sizeof in->cameras / sizeof in->cameras[0]), 0);
   for (int k = 0; k < (int)(sizeof in->cameras / sizeof in->cameras[0]); k++) { cwl_push_ptr(L, in->cameras[k]); lua_rawseti(L, -2, k + 1); }
-  cwl_setk(L, cwl_k[1900]);
+  cwl_setk(L, cwl_k[1903]);
   lua_pushinteger(L, (lua_Integer)in->count);
   cwl_setk(L, cwl_k[187]);
 }
@@ -21571,7 +21571,7 @@ void cwl_wr_t3_array_camera(lua_State *L, const t3_array_camera *in) {
 static int fg_t3_array_camera(lua_State *L, const t3_array_camera *in, int k) {
   switch (k) {
     case 391: cwl_wr_t3_camera(L, &in->base); return 1;
-    case 1900: lua_createtable(L, (int)(sizeof in->cameras / sizeof in->cameras[0]), 0); for (int k = 0; k < (int)(sizeof in->cameras / sizeof in->cameras[0]); k++) { cwl_push_ptr(L, in->cameras[k]); lua_rawseti(L, -2, k + 1); } return 1;
+    case 1903: lua_createtable(L, (int)(sizeof in->cameras / sizeof in->cameras[0]), 0); for (int k = 0; k < (int)(sizeof in->cameras / sizeof in->cameras[0]); k++) { cwl_push_ptr(L, in->cameras[k]); lua_rawseti(L, -2, k + 1); } return 1;
     case 187: lua_pushinteger(L, (lua_Integer)in->count); return 1;
   }
   return 0;
@@ -21581,7 +21581,7 @@ static int fs_t3_array_camera(lua_State *L, t3_array_camera *out, int k, const T
   (void)L;
   switch (k) {
     case 391: { if (ttistable(v)) cwl_rd_t3_camera(L, hvalue(v), &out->base); } return 1;
-    case 1900: { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->cameras / sizeof out->cameras[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->cameras[k] = cwl_tptr(e); } } } return 1;
+    case 1903: { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->cameras / sizeof out->cameras[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->cameras[k] = cwl_tptr(e); } } } return 1;
     case 187: { out->count = (int)cwl_tint(v, 0); } return 1;
   }
   return 0;
@@ -22649,21 +22649,21 @@ void cwl_rd_t3_gl_state(lua_State *L, Table *t, t3_gl_state *out) {
   const TValue *v;
   (void)L;
   if ((v = cwl_fld(t, cwl_k[379]))) { out->fbo = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1938]))) { out->vp_known = cwl_tbool(v); }
-  if ((v = cwl_fld(t, cwl_k[1939]))) { out->vp_x = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1940]))) { out->vp_y = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1941]))) { out->vp_w = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1942]))) { out->vp_h = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1943]))) { out->active_unit = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1944]))) { out->program = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1945]))) { out->vao = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1941]))) { out->vp_known = cwl_tbool(v); }
+  if ((v = cwl_fld(t, cwl_k[1942]))) { out->vp_x = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1943]))) { out->vp_y = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1944]))) { out->vp_w = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1945]))) { out->vp_h = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1946]))) { out->active_unit = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1947]))) { out->program = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1948]))) { out->vao = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[111]))) { out->blend = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1946]))) { out->blend_func_set = cwl_tbool(v); }
+  if ((v = cwl_fld(t, cwl_k[1949]))) { out->blend_func_set = cwl_tbool(v); }
   if ((v = cwl_fld(t, cwl_k[303]))) { out->depth_test = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[304]))) { out->depth_write = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1947]))) { out->cull = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1950]))) { out->cull = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1837]))) { out->scissor = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1948]))) { out->clear_set = cwl_tbool(v); }
+  if ((v = cwl_fld(t, cwl_k[1951]))) { out->clear_set = cwl_tbool(v); }
   if ((v = cwl_fld(t, cwl_k[1032]))) { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->clear / sizeof out->clear[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->clear[k] = (float)cwl_tnum(e, 0); } } }
 }
 
@@ -22673,35 +22673,35 @@ void cwl_wr_t3_gl_state(lua_State *L, const t3_gl_state *in) {
   lua_pushinteger(L, (lua_Integer)in->fbo);
   cwl_setk(L, cwl_k[379]);
   lua_pushboolean(L, in->vp_known);
-  cwl_setk(L, cwl_k[1938]);
-  lua_pushinteger(L, (lua_Integer)in->vp_x);
-  cwl_setk(L, cwl_k[1939]);
-  lua_pushinteger(L, (lua_Integer)in->vp_y);
-  cwl_setk(L, cwl_k[1940]);
-  lua_pushinteger(L, (lua_Integer)in->vp_w);
   cwl_setk(L, cwl_k[1941]);
-  lua_pushinteger(L, (lua_Integer)in->vp_h);
+  lua_pushinteger(L, (lua_Integer)in->vp_x);
   cwl_setk(L, cwl_k[1942]);
-  lua_pushinteger(L, (lua_Integer)in->active_unit);
+  lua_pushinteger(L, (lua_Integer)in->vp_y);
   cwl_setk(L, cwl_k[1943]);
-  lua_pushinteger(L, (lua_Integer)in->program);
+  lua_pushinteger(L, (lua_Integer)in->vp_w);
   cwl_setk(L, cwl_k[1944]);
-  lua_pushinteger(L, (lua_Integer)in->vao);
+  lua_pushinteger(L, (lua_Integer)in->vp_h);
   cwl_setk(L, cwl_k[1945]);
+  lua_pushinteger(L, (lua_Integer)in->active_unit);
+  cwl_setk(L, cwl_k[1946]);
+  lua_pushinteger(L, (lua_Integer)in->program);
+  cwl_setk(L, cwl_k[1947]);
+  lua_pushinteger(L, (lua_Integer)in->vao);
+  cwl_setk(L, cwl_k[1948]);
   lua_pushinteger(L, (lua_Integer)in->blend);
   cwl_setk(L, cwl_k[111]);
   lua_pushboolean(L, in->blend_func_set);
-  cwl_setk(L, cwl_k[1946]);
+  cwl_setk(L, cwl_k[1949]);
   lua_pushinteger(L, (lua_Integer)in->depth_test);
   cwl_setk(L, cwl_k[303]);
   lua_pushinteger(L, (lua_Integer)in->depth_write);
   cwl_setk(L, cwl_k[304]);
   lua_pushinteger(L, (lua_Integer)in->cull);
-  cwl_setk(L, cwl_k[1947]);
+  cwl_setk(L, cwl_k[1950]);
   lua_pushinteger(L, (lua_Integer)in->scissor);
   cwl_setk(L, cwl_k[1837]);
   lua_pushboolean(L, in->clear_set);
-  cwl_setk(L, cwl_k[1948]);
+  cwl_setk(L, cwl_k[1951]);
   lua_createtable(L, (int)(sizeof in->clear / sizeof in->clear[0]), 0);
   for (int k = 0; k < (int)(sizeof in->clear / sizeof in->clear[0]); k++) { lua_pushnumber(L, (lua_Number)in->clear[k]); lua_rawseti(L, -2, k + 1); }
   cwl_setk(L, cwl_k[1032]);
@@ -22710,21 +22710,21 @@ void cwl_wr_t3_gl_state(lua_State *L, const t3_gl_state *in) {
 static int fg_t3_gl_state(lua_State *L, const t3_gl_state *in, int k) {
   switch (k) {
     case 379: lua_pushinteger(L, (lua_Integer)in->fbo); return 1;
-    case 1938: lua_pushboolean(L, in->vp_known); return 1;
-    case 1939: lua_pushinteger(L, (lua_Integer)in->vp_x); return 1;
-    case 1940: lua_pushinteger(L, (lua_Integer)in->vp_y); return 1;
-    case 1941: lua_pushinteger(L, (lua_Integer)in->vp_w); return 1;
-    case 1942: lua_pushinteger(L, (lua_Integer)in->vp_h); return 1;
-    case 1943: lua_pushinteger(L, (lua_Integer)in->active_unit); return 1;
-    case 1944: lua_pushinteger(L, (lua_Integer)in->program); return 1;
-    case 1945: lua_pushinteger(L, (lua_Integer)in->vao); return 1;
+    case 1941: lua_pushboolean(L, in->vp_known); return 1;
+    case 1942: lua_pushinteger(L, (lua_Integer)in->vp_x); return 1;
+    case 1943: lua_pushinteger(L, (lua_Integer)in->vp_y); return 1;
+    case 1944: lua_pushinteger(L, (lua_Integer)in->vp_w); return 1;
+    case 1945: lua_pushinteger(L, (lua_Integer)in->vp_h); return 1;
+    case 1946: lua_pushinteger(L, (lua_Integer)in->active_unit); return 1;
+    case 1947: lua_pushinteger(L, (lua_Integer)in->program); return 1;
+    case 1948: lua_pushinteger(L, (lua_Integer)in->vao); return 1;
     case 111: lua_pushinteger(L, (lua_Integer)in->blend); return 1;
-    case 1946: lua_pushboolean(L, in->blend_func_set); return 1;
+    case 1949: lua_pushboolean(L, in->blend_func_set); return 1;
     case 303: lua_pushinteger(L, (lua_Integer)in->depth_test); return 1;
     case 304: lua_pushinteger(L, (lua_Integer)in->depth_write); return 1;
-    case 1947: lua_pushinteger(L, (lua_Integer)in->cull); return 1;
+    case 1950: lua_pushinteger(L, (lua_Integer)in->cull); return 1;
     case 1837: lua_pushinteger(L, (lua_Integer)in->scissor); return 1;
-    case 1948: lua_pushboolean(L, in->clear_set); return 1;
+    case 1951: lua_pushboolean(L, in->clear_set); return 1;
     case 1032: lua_createtable(L, (int)(sizeof in->clear / sizeof in->clear[0]), 0); for (int k = 0; k < (int)(sizeof in->clear / sizeof in->clear[0]); k++) { lua_pushnumber(L, (lua_Number)in->clear[k]); lua_rawseti(L, -2, k + 1); } return 1;
   }
   return 0;
@@ -22734,21 +22734,21 @@ static int fs_t3_gl_state(lua_State *L, t3_gl_state *out, int k, const TValue *v
   (void)L;
   switch (k) {
     case 379: { out->fbo = (int)cwl_tint(v, 0); } return 1;
-    case 1938: { out->vp_known = cwl_tbool(v); } return 1;
-    case 1939: { out->vp_x = (int)cwl_tint(v, 0); } return 1;
-    case 1940: { out->vp_y = (int)cwl_tint(v, 0); } return 1;
-    case 1941: { out->vp_w = (int)cwl_tint(v, 0); } return 1;
-    case 1942: { out->vp_h = (int)cwl_tint(v, 0); } return 1;
-    case 1943: { out->active_unit = (int)cwl_tint(v, 0); } return 1;
-    case 1944: { out->program = (int)cwl_tint(v, 0); } return 1;
-    case 1945: { out->vao = (int)cwl_tint(v, 0); } return 1;
+    case 1941: { out->vp_known = cwl_tbool(v); } return 1;
+    case 1942: { out->vp_x = (int)cwl_tint(v, 0); } return 1;
+    case 1943: { out->vp_y = (int)cwl_tint(v, 0); } return 1;
+    case 1944: { out->vp_w = (int)cwl_tint(v, 0); } return 1;
+    case 1945: { out->vp_h = (int)cwl_tint(v, 0); } return 1;
+    case 1946: { out->active_unit = (int)cwl_tint(v, 0); } return 1;
+    case 1947: { out->program = (int)cwl_tint(v, 0); } return 1;
+    case 1948: { out->vao = (int)cwl_tint(v, 0); } return 1;
     case 111: { out->blend = (int)cwl_tint(v, 0); } return 1;
-    case 1946: { out->blend_func_set = cwl_tbool(v); } return 1;
+    case 1949: { out->blend_func_set = cwl_tbool(v); } return 1;
     case 303: { out->depth_test = (int)cwl_tint(v, 0); } return 1;
     case 304: { out->depth_write = (int)cwl_tint(v, 0); } return 1;
-    case 1947: { out->cull = (int)cwl_tint(v, 0); } return 1;
+    case 1950: { out->cull = (int)cwl_tint(v, 0); } return 1;
     case 1837: { out->scissor = (int)cwl_tint(v, 0); } return 1;
-    case 1948: { out->clear_set = cwl_tbool(v); } return 1;
+    case 1951: { out->clear_set = cwl_tbool(v); } return 1;
     case 1032: { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->clear / sizeof out->clear[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->clear[k] = (float)cwl_tnum(e, 0); } } } return 1;
   }
   return 0;
@@ -22760,12 +22760,12 @@ void cwl_rd_t3_gltf(lua_State *L, Table *t, t3_gltf *out) {
   if ((v = cwl_fld(t, cwl_k[36]))) { out->_kind = (uint32_t)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[37]))) { out->_refs = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[841]))) { out->scene = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1909]))) { out->animations = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1910]))) { out->animation_count = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1912]))) { out->animations = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1913]))) { out->animation_count = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1215]))) { out->names = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1911]))) { out->name_count = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1912]))) { out->_owned = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1913]))) { out->_owned_count = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1914]))) { out->name_count = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1915]))) { out->_owned = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1916]))) { out->_owned_count = (int)cwl_tint(v, 0); }
 }
 
 void cwl_wr_t3_gltf(lua_State *L, const t3_gltf *in) {
@@ -22778,17 +22778,17 @@ void cwl_wr_t3_gltf(lua_State *L, const t3_gltf *in) {
   cwl_push_ptr(L, in->scene);
   cwl_setk(L, cwl_k[841]);
   cwl_push_ptr(L, in->animations);
-  cwl_setk(L, cwl_k[1909]);
+  cwl_setk(L, cwl_k[1912]);
   lua_pushinteger(L, (lua_Integer)in->animation_count);
-  cwl_setk(L, cwl_k[1910]);
+  cwl_setk(L, cwl_k[1913]);
   cwl_push_ptr(L, in->names);
   cwl_setk(L, cwl_k[1215]);
   lua_pushinteger(L, (lua_Integer)in->name_count);
-  cwl_setk(L, cwl_k[1911]);
+  cwl_setk(L, cwl_k[1914]);
   cwl_push_ptr(L, in->_owned);
-  cwl_setk(L, cwl_k[1912]);
+  cwl_setk(L, cwl_k[1915]);
   lua_pushinteger(L, (lua_Integer)in->_owned_count);
-  cwl_setk(L, cwl_k[1913]);
+  cwl_setk(L, cwl_k[1916]);
 }
 
 static int fg_t3_gltf(lua_State *L, const t3_gltf *in, int k) {
@@ -22796,12 +22796,12 @@ static int fg_t3_gltf(lua_State *L, const t3_gltf *in, int k) {
     case 36: lua_pushinteger(L, (lua_Integer)in->_kind); return 1;
     case 37: lua_pushinteger(L, (lua_Integer)in->_refs); return 1;
     case 841: cwl_push_ptr(L, in->scene); return 1;
-    case 1909: cwl_push_ptr(L, in->animations); return 1;
-    case 1910: lua_pushinteger(L, (lua_Integer)in->animation_count); return 1;
+    case 1912: cwl_push_ptr(L, in->animations); return 1;
+    case 1913: lua_pushinteger(L, (lua_Integer)in->animation_count); return 1;
     case 1215: cwl_push_ptr(L, in->names); return 1;
-    case 1911: lua_pushinteger(L, (lua_Integer)in->name_count); return 1;
-    case 1912: cwl_push_ptr(L, in->_owned); return 1;
-    case 1913: lua_pushinteger(L, (lua_Integer)in->_owned_count); return 1;
+    case 1914: lua_pushinteger(L, (lua_Integer)in->name_count); return 1;
+    case 1915: cwl_push_ptr(L, in->_owned); return 1;
+    case 1916: lua_pushinteger(L, (lua_Integer)in->_owned_count); return 1;
   }
   return 0;
 }
@@ -22812,12 +22812,12 @@ static int fs_t3_gltf(lua_State *L, t3_gltf *out, int k, const TValue *v) {
     case 36: { out->_kind = (uint32_t)cwl_tint(v, 0); } return 1;
     case 37: { out->_refs = (int)cwl_tint(v, 0); } return 1;
     case 841: { out->scene = cwl_tptr(v); } return 1;
-    case 1909: { out->animations = cwl_tptr(v); } return 1;
-    case 1910: { out->animation_count = (int)cwl_tint(v, 0); } return 1;
+    case 1912: { out->animations = cwl_tptr(v); } return 1;
+    case 1913: { out->animation_count = (int)cwl_tint(v, 0); } return 1;
     case 1215: { out->names = cwl_tptr(v); } return 1;
-    case 1911: { out->name_count = (int)cwl_tint(v, 0); } return 1;
-    case 1912: { out->_owned = cwl_tptr(v); } return 1;
-    case 1913: { out->_owned_count = (int)cwl_tint(v, 0); } return 1;
+    case 1914: { out->name_count = (int)cwl_tint(v, 0); } return 1;
+    case 1915: { out->_owned = cwl_tptr(v); } return 1;
+    case 1916: { out->_owned_count = (int)cwl_tint(v, 0); } return 1;
   }
   return 0;
 }
@@ -22865,36 +22865,36 @@ void cwl_rd_t3_instanced_mesh(lua_State *L, Table *t, t3_instanced_mesh *out) {
   (void)L;
   if ((v = cwl_fld(t, cwl_k[1472]))) { if (ttistable(v)) cwl_rd_t3_mesh(L, hvalue(v), &out->mesh); }
   if ((v = cwl_fld(t, cwl_k[187]))) { out->count = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1871]))) { out->instance_matrix = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1872]))) { out->instance_color = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1874]))) { out->instance_matrix = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1875]))) { out->instance_color = cwl_tptr(v); }
   if ((v = cwl_fld(t, cwl_k[1462]))) { out->_gl = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1873]))) { out->_cull = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1874]))) { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->_isph / sizeof out->_isph[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->_isph[k] = (float)cwl_tnum(e, 0); } } }
-  if ((v = cwl_fld(t, cwl_k[1875]))) { out->_isph_ver = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1876]))) { out->_isph_bounds = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1877]))) { out->_isph_count = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1878]))) { out->_isph_geometry = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1879]))) { out->_isph_fixed = cwl_tbool(v); }
-  if ((v = cwl_fld(t, cwl_k[1880]))) { out->_iblk = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1881]))) { out->_iblk_n = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1882]))) { out->_iblk_count = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1883]))) { out->_iblk_ver = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1884]))) { out->_iblk_bounds = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1885]))) { out->_iblk_geometry = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1886]))) { out->_iblkw = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1887]))) { out->_iblkw_n = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1888]))) { out->_iblkw_count = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1889]))) { out->_iblkw_world = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1890]))) { out->_iblkw_ver = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1891]))) { out->_iblkw_bounds = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1892]))) { out->_iblkw_geometry = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1893]))) { out->_iruns = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1894]))) { out->_iruns_nr = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1895]))) { out->_iruns_count = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1896]))) { out->_iruns_key = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1897]))) { out->_iruns_world = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1898]))) { out->_iruns_ver = (uint32_t)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1899]))) { out->_iruns_geometry = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1876]))) { out->_cull = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1877]))) { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->_isph / sizeof out->_isph[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->_isph[k] = (float)cwl_tnum(e, 0); } } }
+  if ((v = cwl_fld(t, cwl_k[1878]))) { out->_isph_ver = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1879]))) { out->_isph_bounds = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1880]))) { out->_isph_count = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1881]))) { out->_isph_geometry = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1882]))) { out->_isph_fixed = cwl_tbool(v); }
+  if ((v = cwl_fld(t, cwl_k[1883]))) { out->_iblk = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1884]))) { out->_iblk_n = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1885]))) { out->_iblk_count = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1886]))) { out->_iblk_ver = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1887]))) { out->_iblk_bounds = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1888]))) { out->_iblk_geometry = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1889]))) { out->_iblkw = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1890]))) { out->_iblkw_n = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1891]))) { out->_iblkw_count = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1892]))) { out->_iblkw_world = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1893]))) { out->_iblkw_ver = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1894]))) { out->_iblkw_bounds = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1895]))) { out->_iblkw_geometry = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1896]))) { out->_iruns = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1897]))) { out->_iruns_nr = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1898]))) { out->_iruns_count = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1899]))) { out->_iruns_key = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1900]))) { out->_iruns_world = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1901]))) { out->_iruns_ver = (uint32_t)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1902]))) { out->_iruns_geometry = cwl_tptr(v); }
 }
 
 void cwl_wr_t3_instanced_mesh(lua_State *L, const t3_instanced_mesh *in) {
@@ -22905,102 +22905,102 @@ void cwl_wr_t3_instanced_mesh(lua_State *L, const t3_instanced_mesh *in) {
   lua_pushinteger(L, (lua_Integer)in->count);
   cwl_setk(L, cwl_k[187]);
   cwl_push_ptr(L, in->instance_matrix);
-  cwl_setk(L, cwl_k[1871]);
+  cwl_setk(L, cwl_k[1874]);
   cwl_push_ptr(L, in->instance_color);
-  cwl_setk(L, cwl_k[1872]);
+  cwl_setk(L, cwl_k[1875]);
   cwl_push_ptr(L, in->_gl);
   cwl_setk(L, cwl_k[1462]);
   cwl_push_ptr(L, in->_cull);
-  cwl_setk(L, cwl_k[1873]);
+  cwl_setk(L, cwl_k[1876]);
   lua_createtable(L, (int)(sizeof in->_isph / sizeof in->_isph[0]), 0);
   for (int k = 0; k < (int)(sizeof in->_isph / sizeof in->_isph[0]); k++) { lua_pushnumber(L, (lua_Number)in->_isph[k]); lua_rawseti(L, -2, k + 1); }
-  cwl_setk(L, cwl_k[1874]);
-  lua_pushinteger(L, (lua_Integer)in->_isph_ver);
-  cwl_setk(L, cwl_k[1875]);
-  lua_pushinteger(L, (lua_Integer)in->_isph_bounds);
-  cwl_setk(L, cwl_k[1876]);
-  lua_pushinteger(L, (lua_Integer)in->_isph_count);
   cwl_setk(L, cwl_k[1877]);
-  cwl_push_ptr(L, in->_isph_geometry);
+  lua_pushinteger(L, (lua_Integer)in->_isph_ver);
   cwl_setk(L, cwl_k[1878]);
-  lua_pushboolean(L, in->_isph_fixed);
+  lua_pushinteger(L, (lua_Integer)in->_isph_bounds);
   cwl_setk(L, cwl_k[1879]);
-  cwl_push_ptr(L, in->_iblk);
+  lua_pushinteger(L, (lua_Integer)in->_isph_count);
   cwl_setk(L, cwl_k[1880]);
-  lua_pushinteger(L, (lua_Integer)in->_iblk_n);
+  cwl_push_ptr(L, in->_isph_geometry);
   cwl_setk(L, cwl_k[1881]);
-  lua_pushinteger(L, (lua_Integer)in->_iblk_count);
+  lua_pushboolean(L, in->_isph_fixed);
   cwl_setk(L, cwl_k[1882]);
-  lua_pushinteger(L, (lua_Integer)in->_iblk_ver);
+  cwl_push_ptr(L, in->_iblk);
   cwl_setk(L, cwl_k[1883]);
-  lua_pushinteger(L, (lua_Integer)in->_iblk_bounds);
+  lua_pushinteger(L, (lua_Integer)in->_iblk_n);
   cwl_setk(L, cwl_k[1884]);
-  cwl_push_ptr(L, in->_iblk_geometry);
+  lua_pushinteger(L, (lua_Integer)in->_iblk_count);
   cwl_setk(L, cwl_k[1885]);
-  cwl_push_ptr(L, in->_iblkw);
+  lua_pushinteger(L, (lua_Integer)in->_iblk_ver);
   cwl_setk(L, cwl_k[1886]);
-  lua_pushinteger(L, (lua_Integer)in->_iblkw_n);
+  lua_pushinteger(L, (lua_Integer)in->_iblk_bounds);
   cwl_setk(L, cwl_k[1887]);
-  lua_pushinteger(L, (lua_Integer)in->_iblkw_count);
+  cwl_push_ptr(L, in->_iblk_geometry);
   cwl_setk(L, cwl_k[1888]);
-  lua_pushinteger(L, (lua_Integer)in->_iblkw_world);
+  cwl_push_ptr(L, in->_iblkw);
   cwl_setk(L, cwl_k[1889]);
-  lua_pushinteger(L, (lua_Integer)in->_iblkw_ver);
+  lua_pushinteger(L, (lua_Integer)in->_iblkw_n);
   cwl_setk(L, cwl_k[1890]);
-  lua_pushinteger(L, (lua_Integer)in->_iblkw_bounds);
+  lua_pushinteger(L, (lua_Integer)in->_iblkw_count);
   cwl_setk(L, cwl_k[1891]);
-  cwl_push_ptr(L, in->_iblkw_geometry);
+  lua_pushinteger(L, (lua_Integer)in->_iblkw_world);
   cwl_setk(L, cwl_k[1892]);
-  cwl_push_ptr(L, in->_iruns);
+  lua_pushinteger(L, (lua_Integer)in->_iblkw_ver);
   cwl_setk(L, cwl_k[1893]);
-  lua_pushinteger(L, (lua_Integer)in->_iruns_nr);
+  lua_pushinteger(L, (lua_Integer)in->_iblkw_bounds);
   cwl_setk(L, cwl_k[1894]);
-  lua_pushinteger(L, (lua_Integer)in->_iruns_count);
+  cwl_push_ptr(L, in->_iblkw_geometry);
   cwl_setk(L, cwl_k[1895]);
-  lua_pushinteger(L, (lua_Integer)in->_iruns_key);
+  cwl_push_ptr(L, in->_iruns);
   cwl_setk(L, cwl_k[1896]);
-  lua_pushinteger(L, (lua_Integer)in->_iruns_world);
+  lua_pushinteger(L, (lua_Integer)in->_iruns_nr);
   cwl_setk(L, cwl_k[1897]);
-  lua_pushinteger(L, (lua_Integer)in->_iruns_ver);
+  lua_pushinteger(L, (lua_Integer)in->_iruns_count);
   cwl_setk(L, cwl_k[1898]);
-  cwl_push_ptr(L, in->_iruns_geometry);
+  lua_pushinteger(L, (lua_Integer)in->_iruns_key);
   cwl_setk(L, cwl_k[1899]);
+  lua_pushinteger(L, (lua_Integer)in->_iruns_world);
+  cwl_setk(L, cwl_k[1900]);
+  lua_pushinteger(L, (lua_Integer)in->_iruns_ver);
+  cwl_setk(L, cwl_k[1901]);
+  cwl_push_ptr(L, in->_iruns_geometry);
+  cwl_setk(L, cwl_k[1902]);
 }
 
 static int fg_t3_instanced_mesh(lua_State *L, const t3_instanced_mesh *in, int k) {
   switch (k) {
     case 1472: cwl_wr_t3_mesh(L, &in->mesh); return 1;
     case 187: lua_pushinteger(L, (lua_Integer)in->count); return 1;
-    case 1871: cwl_push_ptr(L, in->instance_matrix); return 1;
-    case 1872: cwl_push_ptr(L, in->instance_color); return 1;
+    case 1874: cwl_push_ptr(L, in->instance_matrix); return 1;
+    case 1875: cwl_push_ptr(L, in->instance_color); return 1;
     case 1462: cwl_push_ptr(L, in->_gl); return 1;
-    case 1873: cwl_push_ptr(L, in->_cull); return 1;
-    case 1874: lua_createtable(L, (int)(sizeof in->_isph / sizeof in->_isph[0]), 0); for (int k = 0; k < (int)(sizeof in->_isph / sizeof in->_isph[0]); k++) { lua_pushnumber(L, (lua_Number)in->_isph[k]); lua_rawseti(L, -2, k + 1); } return 1;
-    case 1875: lua_pushinteger(L, (lua_Integer)in->_isph_ver); return 1;
-    case 1876: lua_pushinteger(L, (lua_Integer)in->_isph_bounds); return 1;
-    case 1877: lua_pushinteger(L, (lua_Integer)in->_isph_count); return 1;
-    case 1878: cwl_push_ptr(L, in->_isph_geometry); return 1;
-    case 1879: lua_pushboolean(L, in->_isph_fixed); return 1;
-    case 1880: cwl_push_ptr(L, in->_iblk); return 1;
-    case 1881: lua_pushinteger(L, (lua_Integer)in->_iblk_n); return 1;
-    case 1882: lua_pushinteger(L, (lua_Integer)in->_iblk_count); return 1;
-    case 1883: lua_pushinteger(L, (lua_Integer)in->_iblk_ver); return 1;
-    case 1884: lua_pushinteger(L, (lua_Integer)in->_iblk_bounds); return 1;
-    case 1885: cwl_push_ptr(L, in->_iblk_geometry); return 1;
-    case 1886: cwl_push_ptr(L, in->_iblkw); return 1;
-    case 1887: lua_pushinteger(L, (lua_Integer)in->_iblkw_n); return 1;
-    case 1888: lua_pushinteger(L, (lua_Integer)in->_iblkw_count); return 1;
-    case 1889: lua_pushinteger(L, (lua_Integer)in->_iblkw_world); return 1;
-    case 1890: lua_pushinteger(L, (lua_Integer)in->_iblkw_ver); return 1;
-    case 1891: lua_pushinteger(L, (lua_Integer)in->_iblkw_bounds); return 1;
-    case 1892: cwl_push_ptr(L, in->_iblkw_geometry); return 1;
-    case 1893: cwl_push_ptr(L, in->_iruns); return 1;
-    case 1894: lua_pushinteger(L, (lua_Integer)in->_iruns_nr); return 1;
-    case 1895: lua_pushinteger(L, (lua_Integer)in->_iruns_count); return 1;
-    case 1896: lua_pushinteger(L, (lua_Integer)in->_iruns_key); return 1;
-    case 1897: lua_pushinteger(L, (lua_Integer)in->_iruns_world); return 1;
-    case 1898: lua_pushinteger(L, (lua_Integer)in->_iruns_ver); return 1;
-    case 1899: cwl_push_ptr(L, in->_iruns_geometry); return 1;
+    case 1876: cwl_push_ptr(L, in->_cull); return 1;
+    case 1877: lua_createtable(L, (int)(sizeof in->_isph / sizeof in->_isph[0]), 0); for (int k = 0; k < (int)(sizeof in->_isph / sizeof in->_isph[0]); k++) { lua_pushnumber(L, (lua_Number)in->_isph[k]); lua_rawseti(L, -2, k + 1); } return 1;
+    case 1878: lua_pushinteger(L, (lua_Integer)in->_isph_ver); return 1;
+    case 1879: lua_pushinteger(L, (lua_Integer)in->_isph_bounds); return 1;
+    case 1880: lua_pushinteger(L, (lua_Integer)in->_isph_count); return 1;
+    case 1881: cwl_push_ptr(L, in->_isph_geometry); return 1;
+    case 1882: lua_pushboolean(L, in->_isph_fixed); return 1;
+    case 1883: cwl_push_ptr(L, in->_iblk); return 1;
+    case 1884: lua_pushinteger(L, (lua_Integer)in->_iblk_n); return 1;
+    case 1885: lua_pushinteger(L, (lua_Integer)in->_iblk_count); return 1;
+    case 1886: lua_pushinteger(L, (lua_Integer)in->_iblk_ver); return 1;
+    case 1887: lua_pushinteger(L, (lua_Integer)in->_iblk_bounds); return 1;
+    case 1888: cwl_push_ptr(L, in->_iblk_geometry); return 1;
+    case 1889: cwl_push_ptr(L, in->_iblkw); return 1;
+    case 1890: lua_pushinteger(L, (lua_Integer)in->_iblkw_n); return 1;
+    case 1891: lua_pushinteger(L, (lua_Integer)in->_iblkw_count); return 1;
+    case 1892: lua_pushinteger(L, (lua_Integer)in->_iblkw_world); return 1;
+    case 1893: lua_pushinteger(L, (lua_Integer)in->_iblkw_ver); return 1;
+    case 1894: lua_pushinteger(L, (lua_Integer)in->_iblkw_bounds); return 1;
+    case 1895: cwl_push_ptr(L, in->_iblkw_geometry); return 1;
+    case 1896: cwl_push_ptr(L, in->_iruns); return 1;
+    case 1897: lua_pushinteger(L, (lua_Integer)in->_iruns_nr); return 1;
+    case 1898: lua_pushinteger(L, (lua_Integer)in->_iruns_count); return 1;
+    case 1899: lua_pushinteger(L, (lua_Integer)in->_iruns_key); return 1;
+    case 1900: lua_pushinteger(L, (lua_Integer)in->_iruns_world); return 1;
+    case 1901: lua_pushinteger(L, (lua_Integer)in->_iruns_ver); return 1;
+    case 1902: cwl_push_ptr(L, in->_iruns_geometry); return 1;
   }
   return 0;
 }
@@ -23010,36 +23010,36 @@ static int fs_t3_instanced_mesh(lua_State *L, t3_instanced_mesh *out, int k, con
   switch (k) {
     case 1472: { if (ttistable(v)) cwl_rd_t3_mesh(L, hvalue(v), &out->mesh); } return 1;
     case 187: { out->count = (int)cwl_tint(v, 0); } return 1;
-    case 1871: { out->instance_matrix = cwl_tptr(v); } return 1;
-    case 1872: { out->instance_color = cwl_tptr(v); } return 1;
+    case 1874: { out->instance_matrix = cwl_tptr(v); } return 1;
+    case 1875: { out->instance_color = cwl_tptr(v); } return 1;
     case 1462: { out->_gl = cwl_tptr(v); } return 1;
-    case 1873: { out->_cull = cwl_tptr(v); } return 1;
-    case 1874: { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->_isph / sizeof out->_isph[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->_isph[k] = (float)cwl_tnum(e, 0); } } } return 1;
-    case 1875: { out->_isph_ver = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1876: { out->_isph_bounds = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1877: { out->_isph_count = (int)cwl_tint(v, 0); } return 1;
-    case 1878: { out->_isph_geometry = cwl_tptr(v); } return 1;
-    case 1879: { out->_isph_fixed = cwl_tbool(v); } return 1;
-    case 1880: { out->_iblk = cwl_tptr(v); } return 1;
-    case 1881: { out->_iblk_n = (int)cwl_tint(v, 0); } return 1;
-    case 1882: { out->_iblk_count = (int)cwl_tint(v, 0); } return 1;
-    case 1883: { out->_iblk_ver = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1884: { out->_iblk_bounds = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1885: { out->_iblk_geometry = cwl_tptr(v); } return 1;
-    case 1886: { out->_iblkw = cwl_tptr(v); } return 1;
-    case 1887: { out->_iblkw_n = (int)cwl_tint(v, 0); } return 1;
-    case 1888: { out->_iblkw_count = (int)cwl_tint(v, 0); } return 1;
-    case 1889: { out->_iblkw_world = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1890: { out->_iblkw_ver = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1891: { out->_iblkw_bounds = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1892: { out->_iblkw_geometry = cwl_tptr(v); } return 1;
-    case 1893: { out->_iruns = cwl_tptr(v); } return 1;
-    case 1894: { out->_iruns_nr = (int)cwl_tint(v, 0); } return 1;
-    case 1895: { out->_iruns_count = (int)cwl_tint(v, 0); } return 1;
-    case 1896: { out->_iruns_key = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1897: { out->_iruns_world = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1898: { out->_iruns_ver = (uint32_t)cwl_tint(v, 0); } return 1;
-    case 1899: { out->_iruns_geometry = cwl_tptr(v); } return 1;
+    case 1876: { out->_cull = cwl_tptr(v); } return 1;
+    case 1877: { if (ttistable(v)) { Table *a_ = hvalue(v); for (int k = 0; k < (int)(sizeof out->_isph / sizeof out->_isph[0]); k++) { const TValue *e = luaH_getint(a_, k + 1); if (ttisnil(e)) continue; out->_isph[k] = (float)cwl_tnum(e, 0); } } } return 1;
+    case 1878: { out->_isph_ver = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1879: { out->_isph_bounds = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1880: { out->_isph_count = (int)cwl_tint(v, 0); } return 1;
+    case 1881: { out->_isph_geometry = cwl_tptr(v); } return 1;
+    case 1882: { out->_isph_fixed = cwl_tbool(v); } return 1;
+    case 1883: { out->_iblk = cwl_tptr(v); } return 1;
+    case 1884: { out->_iblk_n = (int)cwl_tint(v, 0); } return 1;
+    case 1885: { out->_iblk_count = (int)cwl_tint(v, 0); } return 1;
+    case 1886: { out->_iblk_ver = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1887: { out->_iblk_bounds = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1888: { out->_iblk_geometry = cwl_tptr(v); } return 1;
+    case 1889: { out->_iblkw = cwl_tptr(v); } return 1;
+    case 1890: { out->_iblkw_n = (int)cwl_tint(v, 0); } return 1;
+    case 1891: { out->_iblkw_count = (int)cwl_tint(v, 0); } return 1;
+    case 1892: { out->_iblkw_world = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1893: { out->_iblkw_ver = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1894: { out->_iblkw_bounds = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1895: { out->_iblkw_geometry = cwl_tptr(v); } return 1;
+    case 1896: { out->_iruns = cwl_tptr(v); } return 1;
+    case 1897: { out->_iruns_nr = (int)cwl_tint(v, 0); } return 1;
+    case 1898: { out->_iruns_count = (int)cwl_tint(v, 0); } return 1;
+    case 1899: { out->_iruns_key = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1900: { out->_iruns_world = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1901: { out->_iruns_ver = (uint32_t)cwl_tint(v, 0); } return 1;
+    case 1902: { out->_iruns_geometry = cwl_tptr(v); } return 1;
   }
   return 0;
 }
@@ -23050,7 +23050,7 @@ void cwl_rd_t3_intersection(lua_State *L, Table *t, t3_intersection *out) {
   if ((v = cwl_fld(t, cwl_k[266]))) { out->distance = (float)cwl_tnum(v, 0); }
   if ((v = cwl_fld(t, cwl_k[253]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->point.x = (float)cwl_tnum(cwl_leaf(s_, cwl_k[9], 1), 0); out->point.y = (float)cwl_tnum(cwl_leaf(s_, cwl_k[10], 2), 0); out->point.z = (float)cwl_tnum(cwl_leaf(s_, cwl_k[76], 3), 0); } }
   if ((v = cwl_fld(t, cwl_k[825]))) { out->object = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1914]))) { out->face_index = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1917]))) { out->face_index = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[434]))) { out->a = (uint32_t)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[196]))) { out->b = (uint32_t)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[745]))) { out->c = (uint32_t)cwl_tint(v, 0); }
@@ -23073,7 +23073,7 @@ void cwl_wr_t3_intersection(lua_State *L, const t3_intersection *in) {
   cwl_push_ptr(L, in->object);
   cwl_setk(L, cwl_k[825]);
   lua_pushinteger(L, (lua_Integer)in->face_index);
-  cwl_setk(L, cwl_k[1914]);
+  cwl_setk(L, cwl_k[1917]);
   lua_pushinteger(L, (lua_Integer)in->a);
   cwl_setk(L, cwl_k[434]);
   lua_pushinteger(L, (lua_Integer)in->b);
@@ -23089,7 +23089,7 @@ static int fg_t3_intersection(lua_State *L, const t3_intersection *in, int k) {
     case 266: lua_pushnumber(L, (lua_Number)in->distance); return 1;
     case 253: lua_createtable(L, 0, 3); lua_pushnumber(L, (lua_Number)in->point.x); cwl_setk(L, cwl_k[9]); lua_pushnumber(L, (lua_Number)in->point.y); cwl_setk(L, cwl_k[10]); lua_pushnumber(L, (lua_Number)in->point.z); cwl_setk(L, cwl_k[76]); return 1;
     case 825: cwl_push_ptr(L, in->object); return 1;
-    case 1914: lua_pushinteger(L, (lua_Integer)in->face_index); return 1;
+    case 1917: lua_pushinteger(L, (lua_Integer)in->face_index); return 1;
     case 434: lua_pushinteger(L, (lua_Integer)in->a); return 1;
     case 196: lua_pushinteger(L, (lua_Integer)in->b); return 1;
     case 745: lua_pushinteger(L, (lua_Integer)in->c); return 1;
@@ -23104,7 +23104,7 @@ static int fs_t3_intersection(lua_State *L, t3_intersection *out, int k, const T
     case 266: { out->distance = (float)cwl_tnum(v, 0); } return 1;
     case 253: { if (ttistable(v)) { Table *s_ = hvalue(v); out->point.x = (float)cwl_tnum(cwl_leaf(s_, cwl_k[9], 1), 0); out->point.y = (float)cwl_tnum(cwl_leaf(s_, cwl_k[10], 2), 0); out->point.z = (float)cwl_tnum(cwl_leaf(s_, cwl_k[76], 3), 0); } } return 1;
     case 825: { out->object = cwl_tptr(v); } return 1;
-    case 1914: { out->face_index = (int)cwl_tint(v, 0); } return 1;
+    case 1917: { out->face_index = (int)cwl_tint(v, 0); } return 1;
     case 434: { out->a = (uint32_t)cwl_tint(v, 0); } return 1;
     case 196: { out->b = (uint32_t)cwl_tint(v, 0); } return 1;
     case 745: { out->c = (uint32_t)cwl_tint(v, 0); } return 1;
@@ -23118,11 +23118,11 @@ void cwl_rd_t3_keyframe_track(lua_State *L, Table *t, t3_keyframe_track *out) {
   (void)L;
   if ((v = cwl_fld(t, cwl_k[17]))) { out->type = (t3_track_type)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[6]))) { cwl_tstrcpy(v, out->name, sizeof out->name); }
-  if ((v = cwl_fld(t, cwl_k[1918]))) { out->times = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1919]))) { out->values = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1921]))) { out->times = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1922]))) { out->values = cwl_tptr(v); }
   if ((v = cwl_fld(t, cwl_k[187]))) { out->count = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1920]))) { out->value_size = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1921]))) { out->interpolation = (t3_interpolation)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1923]))) { out->value_size = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1924]))) { out->interpolation = (t3_interpolation)cwl_tint(v, 0); }
 }
 
 void cwl_wr_t3_keyframe_track(lua_State *L, const t3_keyframe_track *in) {
@@ -23133,26 +23133,26 @@ void cwl_wr_t3_keyframe_track(lua_State *L, const t3_keyframe_track *in) {
   lua_pushstring(L, in->name);
   cwl_setk(L, cwl_k[6]);
   cwl_push_ptr(L, in->times);
-  cwl_setk(L, cwl_k[1918]);
+  cwl_setk(L, cwl_k[1921]);
   cwl_push_ptr(L, in->values);
-  cwl_setk(L, cwl_k[1919]);
+  cwl_setk(L, cwl_k[1922]);
   lua_pushinteger(L, (lua_Integer)in->count);
   cwl_setk(L, cwl_k[187]);
   lua_pushinteger(L, (lua_Integer)in->value_size);
-  cwl_setk(L, cwl_k[1920]);
+  cwl_setk(L, cwl_k[1923]);
   lua_pushinteger(L, (lua_Integer)in->interpolation);
-  cwl_setk(L, cwl_k[1921]);
+  cwl_setk(L, cwl_k[1924]);
 }
 
 static int fg_t3_keyframe_track(lua_State *L, const t3_keyframe_track *in, int k) {
   switch (k) {
     case 17: lua_pushinteger(L, (lua_Integer)in->type); return 1;
     case 6: lua_pushstring(L, in->name); return 1;
-    case 1918: cwl_push_ptr(L, in->times); return 1;
-    case 1919: cwl_push_ptr(L, in->values); return 1;
+    case 1921: cwl_push_ptr(L, in->times); return 1;
+    case 1922: cwl_push_ptr(L, in->values); return 1;
     case 187: lua_pushinteger(L, (lua_Integer)in->count); return 1;
-    case 1920: lua_pushinteger(L, (lua_Integer)in->value_size); return 1;
-    case 1921: lua_pushinteger(L, (lua_Integer)in->interpolation); return 1;
+    case 1923: lua_pushinteger(L, (lua_Integer)in->value_size); return 1;
+    case 1924: lua_pushinteger(L, (lua_Integer)in->interpolation); return 1;
   }
   return 0;
 }
@@ -23162,11 +23162,11 @@ static int fs_t3_keyframe_track(lua_State *L, t3_keyframe_track *out, int k, con
   switch (k) {
     case 17: { out->type = (t3_track_type)cwl_tint(v, 0); } return 1;
     case 6: { cwl_tstrcpy(v, out->name, sizeof out->name); } return 1;
-    case 1918: { out->times = cwl_tptr(v); } return 1;
-    case 1919: { out->values = cwl_tptr(v); } return 1;
+    case 1921: { out->times = cwl_tptr(v); } return 1;
+    case 1922: { out->values = cwl_tptr(v); } return 1;
     case 187: { out->count = (int)cwl_tint(v, 0); } return 1;
-    case 1920: { out->value_size = (int)cwl_tint(v, 0); } return 1;
-    case 1921: { out->interpolation = (t3_interpolation)cwl_tint(v, 0); } return 1;
+    case 1923: { out->value_size = (int)cwl_tint(v, 0); } return 1;
+    case 1924: { out->interpolation = (t3_interpolation)cwl_tint(v, 0); } return 1;
   }
   return 0;
 }
@@ -23176,15 +23176,15 @@ void cwl_rd_t3_light(lua_State *L, Table *t, t3_light *out) {
   (void)L;
   if ((v = cwl_fld(t, cwl_k[391]))) { if (ttistable(v)) cwl_rd_t3_object(L, hvalue(v), &out->base); }
   if ((v = cwl_fld(t, cwl_k[197]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->color.r = (float)cwl_tnum(cwl_leaf(s_, cwl_k[194], 1), 0); out->color.g = (float)cwl_tnum(cwl_leaf(s_, cwl_k[195], 2), 0); out->color.b = (float)cwl_tnum(cwl_leaf(s_, cwl_k[196], 3), 0); } }
-  if ((v = cwl_fld(t, cwl_k[1905]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->ground_color.r = (float)cwl_tnum(cwl_leaf(s_, cwl_k[194], 1), 0); out->ground_color.g = (float)cwl_tnum(cwl_leaf(s_, cwl_k[195], 2), 0); out->ground_color.b = (float)cwl_tnum(cwl_leaf(s_, cwl_k[196], 3), 0); } }
+  if ((v = cwl_fld(t, cwl_k[1908]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->ground_color.r = (float)cwl_tnum(cwl_leaf(s_, cwl_k[194], 1), 0); out->ground_color.g = (float)cwl_tnum(cwl_leaf(s_, cwl_k[195], 2), 0); out->ground_color.b = (float)cwl_tnum(cwl_leaf(s_, cwl_k[196], 3), 0); } }
   if ((v = cwl_fld(t, cwl_k[471]))) { out->intensity = (float)cwl_tnum(v, 0); }
   if ((v = cwl_fld(t, cwl_k[266]))) { out->distance = (float)cwl_tnum(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1906]))) { out->decay = (float)cwl_tnum(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1909]))) { out->decay = (float)cwl_tnum(v, 0); }
   if ((v = cwl_fld(t, cwl_k[525]))) { out->angle = (float)cwl_tnum(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1907]))) { out->penumbra = (float)cwl_tnum(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1910]))) { out->penumbra = (float)cwl_tnum(v, 0); }
   if ((v = cwl_fld(t, cwl_k[364]))) { out->target = cwl_tptr(v); }
   if ((v = cwl_fld(t, cwl_k[1334]))) { out->shadow = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1908]))) { out->ies_map = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1911]))) { out->ies_map = cwl_tptr(v); }
 }
 
 void cwl_wr_t3_light(lua_State *L, const t3_light *in) {
@@ -23207,38 +23207,38 @@ void cwl_wr_t3_light(lua_State *L, const t3_light *in) {
   cwl_setk(L, cwl_k[195]);
   lua_pushnumber(L, (lua_Number)in->ground_color.b);
   cwl_setk(L, cwl_k[196]);
-  cwl_setk(L, cwl_k[1905]);
+  cwl_setk(L, cwl_k[1908]);
   lua_pushnumber(L, (lua_Number)in->intensity);
   cwl_setk(L, cwl_k[471]);
   lua_pushnumber(L, (lua_Number)in->distance);
   cwl_setk(L, cwl_k[266]);
   lua_pushnumber(L, (lua_Number)in->decay);
-  cwl_setk(L, cwl_k[1906]);
+  cwl_setk(L, cwl_k[1909]);
   lua_pushnumber(L, (lua_Number)in->angle);
   cwl_setk(L, cwl_k[525]);
   lua_pushnumber(L, (lua_Number)in->penumbra);
-  cwl_setk(L, cwl_k[1907]);
+  cwl_setk(L, cwl_k[1910]);
   cwl_push_ptr(L, in->target);
   cwl_setk(L, cwl_k[364]);
   cwl_push_ptr(L, in->shadow);
   cwl_setk(L, cwl_k[1334]);
   cwl_push_ptr(L, in->ies_map);
-  cwl_setk(L, cwl_k[1908]);
+  cwl_setk(L, cwl_k[1911]);
 }
 
 static int fg_t3_light(lua_State *L, const t3_light *in, int k) {
   switch (k) {
     case 391: cwl_wr_t3_object(L, &in->base); return 1;
     case 197: lua_createtable(L, 0, 3); lua_pushnumber(L, (lua_Number)in->color.r); cwl_setk(L, cwl_k[194]); lua_pushnumber(L, (lua_Number)in->color.g); cwl_setk(L, cwl_k[195]); lua_pushnumber(L, (lua_Number)in->color.b); cwl_setk(L, cwl_k[196]); return 1;
-    case 1905: lua_createtable(L, 0, 3); lua_pushnumber(L, (lua_Number)in->ground_color.r); cwl_setk(L, cwl_k[194]); lua_pushnumber(L, (lua_Number)in->ground_color.g); cwl_setk(L, cwl_k[195]); lua_pushnumber(L, (lua_Number)in->ground_color.b); cwl_setk(L, cwl_k[196]); return 1;
+    case 1908: lua_createtable(L, 0, 3); lua_pushnumber(L, (lua_Number)in->ground_color.r); cwl_setk(L, cwl_k[194]); lua_pushnumber(L, (lua_Number)in->ground_color.g); cwl_setk(L, cwl_k[195]); lua_pushnumber(L, (lua_Number)in->ground_color.b); cwl_setk(L, cwl_k[196]); return 1;
     case 471: lua_pushnumber(L, (lua_Number)in->intensity); return 1;
     case 266: lua_pushnumber(L, (lua_Number)in->distance); return 1;
-    case 1906: lua_pushnumber(L, (lua_Number)in->decay); return 1;
+    case 1909: lua_pushnumber(L, (lua_Number)in->decay); return 1;
     case 525: lua_pushnumber(L, (lua_Number)in->angle); return 1;
-    case 1907: lua_pushnumber(L, (lua_Number)in->penumbra); return 1;
+    case 1910: lua_pushnumber(L, (lua_Number)in->penumbra); return 1;
     case 364: cwl_push_ptr(L, in->target); return 1;
     case 1334: cwl_push_ptr(L, in->shadow); return 1;
-    case 1908: cwl_push_ptr(L, in->ies_map); return 1;
+    case 1911: cwl_push_ptr(L, in->ies_map); return 1;
   }
   return 0;
 }
@@ -23248,15 +23248,15 @@ static int fs_t3_light(lua_State *L, t3_light *out, int k, const TValue *v) {
   switch (k) {
     case 391: { if (ttistable(v)) cwl_rd_t3_object(L, hvalue(v), &out->base); } return 1;
     case 197: { if (ttistable(v)) { Table *s_ = hvalue(v); out->color.r = (float)cwl_tnum(cwl_leaf(s_, cwl_k[194], 1), 0); out->color.g = (float)cwl_tnum(cwl_leaf(s_, cwl_k[195], 2), 0); out->color.b = (float)cwl_tnum(cwl_leaf(s_, cwl_k[196], 3), 0); } } return 1;
-    case 1905: { if (ttistable(v)) { Table *s_ = hvalue(v); out->ground_color.r = (float)cwl_tnum(cwl_leaf(s_, cwl_k[194], 1), 0); out->ground_color.g = (float)cwl_tnum(cwl_leaf(s_, cwl_k[195], 2), 0); out->ground_color.b = (float)cwl_tnum(cwl_leaf(s_, cwl_k[196], 3), 0); } } return 1;
+    case 1908: { if (ttistable(v)) { Table *s_ = hvalue(v); out->ground_color.r = (float)cwl_tnum(cwl_leaf(s_, cwl_k[194], 1), 0); out->ground_color.g = (float)cwl_tnum(cwl_leaf(s_, cwl_k[195], 2), 0); out->ground_color.b = (float)cwl_tnum(cwl_leaf(s_, cwl_k[196], 3), 0); } } return 1;
     case 471: { out->intensity = (float)cwl_tnum(v, 0); } return 1;
     case 266: { out->distance = (float)cwl_tnum(v, 0); } return 1;
-    case 1906: { out->decay = (float)cwl_tnum(v, 0); } return 1;
+    case 1909: { out->decay = (float)cwl_tnum(v, 0); } return 1;
     case 525: { out->angle = (float)cwl_tnum(v, 0); } return 1;
-    case 1907: { out->penumbra = (float)cwl_tnum(v, 0); } return 1;
+    case 1910: { out->penumbra = (float)cwl_tnum(v, 0); } return 1;
     case 364: { out->target = cwl_tptr(v); } return 1;
     case 1334: { out->shadow = cwl_tptr(v); } return 1;
-    case 1908: { out->ies_map = cwl_tptr(v); } return 1;
+    case 1911: { out->ies_map = cwl_tptr(v); } return 1;
   }
   return 0;
 }
@@ -23266,11 +23266,11 @@ void cwl_rd_t3_light_shadow(lua_State *L, Table *t, t3_light_shadow *out) {
   (void)L;
   if ((v = cwl_fld(t, cwl_k[211]))) { out->camera = cwl_tptr(v); }
   if ((v = cwl_fld(t, cwl_k[503]))) { out->bias = (float)cwl_tnum(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1901]))) { out->normal_bias = (float)cwl_tnum(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1904]))) { out->normal_bias = (float)cwl_tnum(v, 0); }
   if ((v = cwl_fld(t, cwl_k[110]))) { out->radius = (float)cwl_tnum(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1902]))) { out->focus = (float)cwl_tnum(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1903]))) { out->map_width = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1904]))) { out->map_height = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1905]))) { out->focus = (float)cwl_tnum(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1906]))) { out->map_width = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1907]))) { out->map_height = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[550]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->matrix.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->matrix.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->matrix.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->matrix.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->matrix.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->matrix.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->matrix.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->matrix.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->matrix.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->matrix.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->matrix.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->matrix.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->matrix.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->matrix.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->matrix.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->matrix.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } }
   if ((v = cwl_fld(t, cwl_k[1462]))) { out->_gl = cwl_tptr(v); }
   if ((v = cwl_fld(t, cwl_k[471]))) { out->intensity = (float)cwl_tnum(v, 0); }
@@ -23284,15 +23284,15 @@ void cwl_wr_t3_light_shadow(lua_State *L, const t3_light_shadow *in) {
   lua_pushnumber(L, (lua_Number)in->bias);
   cwl_setk(L, cwl_k[503]);
   lua_pushnumber(L, (lua_Number)in->normal_bias);
-  cwl_setk(L, cwl_k[1901]);
+  cwl_setk(L, cwl_k[1904]);
   lua_pushnumber(L, (lua_Number)in->radius);
   cwl_setk(L, cwl_k[110]);
   lua_pushnumber(L, (lua_Number)in->focus);
-  cwl_setk(L, cwl_k[1902]);
+  cwl_setk(L, cwl_k[1905]);
   lua_pushinteger(L, (lua_Integer)in->map_width);
-  cwl_setk(L, cwl_k[1903]);
+  cwl_setk(L, cwl_k[1906]);
   lua_pushinteger(L, (lua_Integer)in->map_height);
-  cwl_setk(L, cwl_k[1904]);
+  cwl_setk(L, cwl_k[1907]);
   lua_createtable(L, 16, 0);
   lua_pushnumber(L, (lua_Number)in->matrix.e[0]);
   lua_rawseti(L, -2, 1);
@@ -23337,11 +23337,11 @@ static int fg_t3_light_shadow(lua_State *L, const t3_light_shadow *in, int k) {
   switch (k) {
     case 211: cwl_push_ptr(L, in->camera); return 1;
     case 503: lua_pushnumber(L, (lua_Number)in->bias); return 1;
-    case 1901: lua_pushnumber(L, (lua_Number)in->normal_bias); return 1;
+    case 1904: lua_pushnumber(L, (lua_Number)in->normal_bias); return 1;
     case 110: lua_pushnumber(L, (lua_Number)in->radius); return 1;
-    case 1902: lua_pushnumber(L, (lua_Number)in->focus); return 1;
-    case 1903: lua_pushinteger(L, (lua_Integer)in->map_width); return 1;
-    case 1904: lua_pushinteger(L, (lua_Integer)in->map_height); return 1;
+    case 1905: lua_pushnumber(L, (lua_Number)in->focus); return 1;
+    case 1906: lua_pushinteger(L, (lua_Integer)in->map_width); return 1;
+    case 1907: lua_pushinteger(L, (lua_Integer)in->map_height); return 1;
     case 550: lua_createtable(L, 16, 0); lua_pushnumber(L, (lua_Number)in->matrix.e[0]); lua_rawseti(L, -2, 1); lua_pushnumber(L, (lua_Number)in->matrix.e[1]); lua_rawseti(L, -2, 2); lua_pushnumber(L, (lua_Number)in->matrix.e[2]); lua_rawseti(L, -2, 3); lua_pushnumber(L, (lua_Number)in->matrix.e[3]); lua_rawseti(L, -2, 4); lua_pushnumber(L, (lua_Number)in->matrix.e[4]); lua_rawseti(L, -2, 5); lua_pushnumber(L, (lua_Number)in->matrix.e[5]); lua_rawseti(L, -2, 6); lua_pushnumber(L, (lua_Number)in->matrix.e[6]); lua_rawseti(L, -2, 7); lua_pushnumber(L, (lua_Number)in->matrix.e[7]); lua_rawseti(L, -2, 8); lua_pushnumber(L, (lua_Number)in->matrix.e[8]); lua_rawseti(L, -2, 9); lua_pushnumber(L, (lua_Number)in->matrix.e[9]); lua_rawseti(L, -2, 10); lua_pushnumber(L, (lua_Number)in->matrix.e[10]); lua_rawseti(L, -2, 11); lua_pushnumber(L, (lua_Number)in->matrix.e[11]); lua_rawseti(L, -2, 12); lua_pushnumber(L, (lua_Number)in->matrix.e[12]); lua_rawseti(L, -2, 13); lua_pushnumber(L, (lua_Number)in->matrix.e[13]); lua_rawseti(L, -2, 14); lua_pushnumber(L, (lua_Number)in->matrix.e[14]); lua_rawseti(L, -2, 15); lua_pushnumber(L, (lua_Number)in->matrix.e[15]); lua_rawseti(L, -2, 16); return 1;
     case 1462: cwl_push_ptr(L, in->_gl); return 1;
     case 471: lua_pushnumber(L, (lua_Number)in->intensity); return 1;
@@ -23354,11 +23354,11 @@ static int fs_t3_light_shadow(lua_State *L, t3_light_shadow *out, int k, const T
   switch (k) {
     case 211: { out->camera = cwl_tptr(v); } return 1;
     case 503: { out->bias = (float)cwl_tnum(v, 0); } return 1;
-    case 1901: { out->normal_bias = (float)cwl_tnum(v, 0); } return 1;
+    case 1904: { out->normal_bias = (float)cwl_tnum(v, 0); } return 1;
     case 110: { out->radius = (float)cwl_tnum(v, 0); } return 1;
-    case 1902: { out->focus = (float)cwl_tnum(v, 0); } return 1;
-    case 1903: { out->map_width = (int)cwl_tint(v, 0); } return 1;
-    case 1904: { out->map_height = (int)cwl_tint(v, 0); } return 1;
+    case 1905: { out->focus = (float)cwl_tnum(v, 0); } return 1;
+    case 1906: { out->map_width = (int)cwl_tint(v, 0); } return 1;
+    case 1907: { out->map_height = (int)cwl_tint(v, 0); } return 1;
     case 550: { if (ttistable(v)) { Table *s_ = hvalue(v); out->matrix.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->matrix.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->matrix.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->matrix.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->matrix.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->matrix.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->matrix.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->matrix.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->matrix.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->matrix.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->matrix.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->matrix.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->matrix.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->matrix.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->matrix.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->matrix.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } } return 1;
     case 1462: { out->_gl = cwl_tptr(v); } return 1;
     case 471: { out->intensity = (float)cwl_tnum(v, 0); } return 1;
@@ -24722,10 +24722,10 @@ void cwl_rd_t3_raycaster(lua_State *L, Table *t, t3_raycaster *out) {
   if ((v = cwl_fld(t, cwl_k[234]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->ray.origin.x = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->ray.origin.y = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->ray.origin.z = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->ray.direction.x = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->ray.direction.y = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->ray.direction.z = (float)cwl_tnum(luaH_getint(s_, 6), 0); } }
   if ((v = cwl_fld(t, cwl_k[1166]))) { out->near = (float)cwl_tnum(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1167]))) { out->far = (float)cwl_tnum(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1915]))) { out->hits = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1918]))) { out->hits = cwl_tptr(v); }
   if ((v = cwl_fld(t, cwl_k[743]))) { out->hit_count = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1916]))) { out->hit_cap = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1917]))) { out->_batch = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1919]))) { out->hit_cap = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1920]))) { out->_batch = cwl_tptr(v); }
   if ((v = cwl_fld(t, cwl_k[541]))) { out->layers = (uint32_t)cwl_tint(v, 0); }
 }
 
@@ -24755,13 +24755,13 @@ void cwl_wr_t3_raycaster(lua_State *L, const t3_raycaster *in) {
   lua_pushnumber(L, (lua_Number)in->far);
   cwl_setk(L, cwl_k[1167]);
   cwl_push_ptr(L, in->hits);
-  cwl_setk(L, cwl_k[1915]);
+  cwl_setk(L, cwl_k[1918]);
   lua_pushinteger(L, (lua_Integer)in->hit_count);
   cwl_setk(L, cwl_k[743]);
   lua_pushinteger(L, (lua_Integer)in->hit_cap);
-  cwl_setk(L, cwl_k[1916]);
+  cwl_setk(L, cwl_k[1919]);
   cwl_push_ptr(L, in->_batch);
-  cwl_setk(L, cwl_k[1917]);
+  cwl_setk(L, cwl_k[1920]);
   lua_pushinteger(L, (lua_Integer)in->layers);
   cwl_setk(L, cwl_k[541]);
 }
@@ -24773,10 +24773,10 @@ static int fg_t3_raycaster(lua_State *L, const t3_raycaster *in, int k) {
     case 234: lua_createtable(L, 6, 0); lua_pushnumber(L, (lua_Number)in->ray.origin.x); lua_rawseti(L, -2, 1); lua_pushnumber(L, (lua_Number)in->ray.origin.y); lua_rawseti(L, -2, 2); lua_pushnumber(L, (lua_Number)in->ray.origin.z); lua_rawseti(L, -2, 3); lua_pushnumber(L, (lua_Number)in->ray.direction.x); lua_rawseti(L, -2, 4); lua_pushnumber(L, (lua_Number)in->ray.direction.y); lua_rawseti(L, -2, 5); lua_pushnumber(L, (lua_Number)in->ray.direction.z); lua_rawseti(L, -2, 6); return 1;
     case 1166: lua_pushnumber(L, (lua_Number)in->near); return 1;
     case 1167: lua_pushnumber(L, (lua_Number)in->far); return 1;
-    case 1915: cwl_push_ptr(L, in->hits); return 1;
+    case 1918: cwl_push_ptr(L, in->hits); return 1;
     case 743: lua_pushinteger(L, (lua_Integer)in->hit_count); return 1;
-    case 1916: lua_pushinteger(L, (lua_Integer)in->hit_cap); return 1;
-    case 1917: cwl_push_ptr(L, in->_batch); return 1;
+    case 1919: lua_pushinteger(L, (lua_Integer)in->hit_cap); return 1;
+    case 1920: cwl_push_ptr(L, in->_batch); return 1;
     case 541: lua_pushinteger(L, (lua_Integer)in->layers); return 1;
   }
   return 0;
@@ -24790,10 +24790,10 @@ static int fs_t3_raycaster(lua_State *L, t3_raycaster *out, int k, const TValue 
     case 234: { if (ttistable(v)) { Table *s_ = hvalue(v); out->ray.origin.x = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->ray.origin.y = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->ray.origin.z = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->ray.direction.x = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->ray.direction.y = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->ray.direction.z = (float)cwl_tnum(luaH_getint(s_, 6), 0); } } return 1;
     case 1166: { out->near = (float)cwl_tnum(v, 0); } return 1;
     case 1167: { out->far = (float)cwl_tnum(v, 0); } return 1;
-    case 1915: { out->hits = cwl_tptr(v); } return 1;
+    case 1918: { out->hits = cwl_tptr(v); } return 1;
     case 743: { out->hit_count = (int)cwl_tint(v, 0); } return 1;
-    case 1916: { out->hit_cap = (int)cwl_tint(v, 0); } return 1;
-    case 1917: { out->_batch = cwl_tptr(v); } return 1;
+    case 1919: { out->hit_cap = (int)cwl_tint(v, 0); } return 1;
+    case 1920: { out->_batch = cwl_tptr(v); } return 1;
     case 541: { out->layers = (uint32_t)cwl_tint(v, 0); } return 1;
   }
   return 0;
@@ -24803,23 +24803,23 @@ void cwl_rd_t3_render_info(lua_State *L, Table *t, t3_render_info *out) {
   const TValue *v;
   (void)L;
   if ((v = cwl_fld(t, cwl_k[836]))) { out->frame = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1926]))) { out->calls = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1929]))) { out->calls = (unsigned)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[119]))) { out->triangles = (unsigned)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1706]))) { out->programs = (unsigned)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1779]))) { out->geometries = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1927]))) { out->textures = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1930]))) { out->textures = (unsigned)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1707]))) { out->skipped = (unsigned)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1641]))) { out->gpu_ms = (double)cwl_tnum(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1928]))) { out->gpu_frame = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1929]))) { out->gpu_timer_supported = (int)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1930]))) { out->prepass_depth = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1931]))) { out->prepass_loaded = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1932]))) { out->instances_culled = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1933]))) { out->triangle_cull_draws = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1934]))) { out->triangle_cull_tested = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1935]))) { out->background_tested = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1936]))) { out->prepass_alpha = (unsigned)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1937]))) { out->prepass_equal = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1931]))) { out->gpu_frame = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1932]))) { out->gpu_timer_supported = (int)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1933]))) { out->prepass_depth = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1934]))) { out->prepass_loaded = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1935]))) { out->instances_culled = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1936]))) { out->triangle_cull_draws = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1937]))) { out->triangle_cull_tested = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1938]))) { out->background_tested = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1939]))) { out->prepass_alpha = (unsigned)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1940]))) { out->prepass_equal = (unsigned)cwl_tint(v, 0); }
 }
 
 void cwl_wr_t3_render_info(lua_State *L, const t3_render_info *in) {
@@ -24828,7 +24828,7 @@ void cwl_wr_t3_render_info(lua_State *L, const t3_render_info *in) {
   lua_pushinteger(L, (lua_Integer)in->frame);
   cwl_setk(L, cwl_k[836]);
   lua_pushinteger(L, (lua_Integer)in->calls);
-  cwl_setk(L, cwl_k[1926]);
+  cwl_setk(L, cwl_k[1929]);
   lua_pushinteger(L, (lua_Integer)in->triangles);
   cwl_setk(L, cwl_k[119]);
   lua_pushinteger(L, (lua_Integer)in->programs);
@@ -24836,53 +24836,53 @@ void cwl_wr_t3_render_info(lua_State *L, const t3_render_info *in) {
   lua_pushinteger(L, (lua_Integer)in->geometries);
   cwl_setk(L, cwl_k[1779]);
   lua_pushinteger(L, (lua_Integer)in->textures);
-  cwl_setk(L, cwl_k[1927]);
+  cwl_setk(L, cwl_k[1930]);
   lua_pushinteger(L, (lua_Integer)in->skipped);
   cwl_setk(L, cwl_k[1707]);
   lua_pushnumber(L, (lua_Number)in->gpu_ms);
   cwl_setk(L, cwl_k[1641]);
   lua_pushinteger(L, (lua_Integer)in->gpu_frame);
-  cwl_setk(L, cwl_k[1928]);
-  lua_pushinteger(L, (lua_Integer)in->gpu_timer_supported);
-  cwl_setk(L, cwl_k[1929]);
-  lua_pushinteger(L, (lua_Integer)in->prepass_depth);
-  cwl_setk(L, cwl_k[1930]);
-  lua_pushinteger(L, (lua_Integer)in->prepass_loaded);
   cwl_setk(L, cwl_k[1931]);
-  lua_pushinteger(L, (lua_Integer)in->instances_culled);
+  lua_pushinteger(L, (lua_Integer)in->gpu_timer_supported);
   cwl_setk(L, cwl_k[1932]);
-  lua_pushinteger(L, (lua_Integer)in->triangle_cull_draws);
+  lua_pushinteger(L, (lua_Integer)in->prepass_depth);
   cwl_setk(L, cwl_k[1933]);
-  lua_pushinteger(L, (lua_Integer)in->triangle_cull_tested);
+  lua_pushinteger(L, (lua_Integer)in->prepass_loaded);
   cwl_setk(L, cwl_k[1934]);
-  lua_pushinteger(L, (lua_Integer)in->background_tested);
+  lua_pushinteger(L, (lua_Integer)in->instances_culled);
   cwl_setk(L, cwl_k[1935]);
-  lua_pushinteger(L, (lua_Integer)in->prepass_alpha);
+  lua_pushinteger(L, (lua_Integer)in->triangle_cull_draws);
   cwl_setk(L, cwl_k[1936]);
-  lua_pushinteger(L, (lua_Integer)in->prepass_equal);
+  lua_pushinteger(L, (lua_Integer)in->triangle_cull_tested);
   cwl_setk(L, cwl_k[1937]);
+  lua_pushinteger(L, (lua_Integer)in->background_tested);
+  cwl_setk(L, cwl_k[1938]);
+  lua_pushinteger(L, (lua_Integer)in->prepass_alpha);
+  cwl_setk(L, cwl_k[1939]);
+  lua_pushinteger(L, (lua_Integer)in->prepass_equal);
+  cwl_setk(L, cwl_k[1940]);
 }
 
 static int fg_t3_render_info(lua_State *L, const t3_render_info *in, int k) {
   switch (k) {
     case 836: lua_pushinteger(L, (lua_Integer)in->frame); return 1;
-    case 1926: lua_pushinteger(L, (lua_Integer)in->calls); return 1;
+    case 1929: lua_pushinteger(L, (lua_Integer)in->calls); return 1;
     case 119: lua_pushinteger(L, (lua_Integer)in->triangles); return 1;
     case 1706: lua_pushinteger(L, (lua_Integer)in->programs); return 1;
     case 1779: lua_pushinteger(L, (lua_Integer)in->geometries); return 1;
-    case 1927: lua_pushinteger(L, (lua_Integer)in->textures); return 1;
+    case 1930: lua_pushinteger(L, (lua_Integer)in->textures); return 1;
     case 1707: lua_pushinteger(L, (lua_Integer)in->skipped); return 1;
     case 1641: lua_pushnumber(L, (lua_Number)in->gpu_ms); return 1;
-    case 1928: lua_pushinteger(L, (lua_Integer)in->gpu_frame); return 1;
-    case 1929: lua_pushinteger(L, (lua_Integer)in->gpu_timer_supported); return 1;
-    case 1930: lua_pushinteger(L, (lua_Integer)in->prepass_depth); return 1;
-    case 1931: lua_pushinteger(L, (lua_Integer)in->prepass_loaded); return 1;
-    case 1932: lua_pushinteger(L, (lua_Integer)in->instances_culled); return 1;
-    case 1933: lua_pushinteger(L, (lua_Integer)in->triangle_cull_draws); return 1;
-    case 1934: lua_pushinteger(L, (lua_Integer)in->triangle_cull_tested); return 1;
-    case 1935: lua_pushinteger(L, (lua_Integer)in->background_tested); return 1;
-    case 1936: lua_pushinteger(L, (lua_Integer)in->prepass_alpha); return 1;
-    case 1937: lua_pushinteger(L, (lua_Integer)in->prepass_equal); return 1;
+    case 1931: lua_pushinteger(L, (lua_Integer)in->gpu_frame); return 1;
+    case 1932: lua_pushinteger(L, (lua_Integer)in->gpu_timer_supported); return 1;
+    case 1933: lua_pushinteger(L, (lua_Integer)in->prepass_depth); return 1;
+    case 1934: lua_pushinteger(L, (lua_Integer)in->prepass_loaded); return 1;
+    case 1935: lua_pushinteger(L, (lua_Integer)in->instances_culled); return 1;
+    case 1936: lua_pushinteger(L, (lua_Integer)in->triangle_cull_draws); return 1;
+    case 1937: lua_pushinteger(L, (lua_Integer)in->triangle_cull_tested); return 1;
+    case 1938: lua_pushinteger(L, (lua_Integer)in->background_tested); return 1;
+    case 1939: lua_pushinteger(L, (lua_Integer)in->prepass_alpha); return 1;
+    case 1940: lua_pushinteger(L, (lua_Integer)in->prepass_equal); return 1;
   }
   return 0;
 }
@@ -24891,23 +24891,23 @@ static int fs_t3_render_info(lua_State *L, t3_render_info *out, int k, const TVa
   (void)L;
   switch (k) {
     case 836: { out->frame = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1926: { out->calls = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1929: { out->calls = (unsigned)cwl_tint(v, 0); } return 1;
     case 119: { out->triangles = (unsigned)cwl_tint(v, 0); } return 1;
     case 1706: { out->programs = (unsigned)cwl_tint(v, 0); } return 1;
     case 1779: { out->geometries = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1927: { out->textures = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1930: { out->textures = (unsigned)cwl_tint(v, 0); } return 1;
     case 1707: { out->skipped = (unsigned)cwl_tint(v, 0); } return 1;
     case 1641: { out->gpu_ms = (double)cwl_tnum(v, 0); } return 1;
-    case 1928: { out->gpu_frame = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1929: { out->gpu_timer_supported = (int)cwl_tint(v, 0); } return 1;
-    case 1930: { out->prepass_depth = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1931: { out->prepass_loaded = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1932: { out->instances_culled = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1933: { out->triangle_cull_draws = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1934: { out->triangle_cull_tested = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1935: { out->background_tested = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1936: { out->prepass_alpha = (unsigned)cwl_tint(v, 0); } return 1;
-    case 1937: { out->prepass_equal = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1931: { out->gpu_frame = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1932: { out->gpu_timer_supported = (int)cwl_tint(v, 0); } return 1;
+    case 1933: { out->prepass_depth = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1934: { out->prepass_loaded = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1935: { out->instances_culled = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1936: { out->triangle_cull_draws = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1937: { out->triangle_cull_tested = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1938: { out->background_tested = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1939: { out->prepass_alpha = (unsigned)cwl_tint(v, 0); } return 1;
+    case 1940: { out->prepass_equal = (unsigned)cwl_tint(v, 0); } return 1;
   }
   return 0;
 }
@@ -25242,11 +25242,14 @@ void cwl_rd_t3_skeleton(lua_State *L, Table *t, t3_skeleton *out) {
   if ((v = cwl_fld(t, cwl_k[1864]))) { out->_kept_inv = cwl_tptr(v); }
   if ((v = cwl_fld(t, cwl_k[1865]))) { out->_kept_n = (int)cwl_tint(v, 0); }
   if ((v = cwl_fld(t, cwl_k[1866]))) { out->_kept = cwl_tbool(v); }
+  if ((v = cwl_fld(t, cwl_k[1867]))) { out->_kept_wv = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1868]))) { out->_kept_bone = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1869]))) { out->_kept_cap = (int)cwl_tint(v, 0); }
 }
 
 void cwl_wr_t3_skeleton(lua_State *L, const t3_skeleton *in) {
   luaL_checkstack(L, 8, NULL);
-  lua_createtable(L, 0, 14);
+  lua_createtable(L, 0, 17);
   lua_pushinteger(L, (lua_Integer)in->_kind);
   cwl_setk(L, cwl_k[36]);
   lua_pushinteger(L, (lua_Integer)in->_refs);
@@ -25275,6 +25278,12 @@ void cwl_wr_t3_skeleton(lua_State *L, const t3_skeleton *in) {
   cwl_setk(L, cwl_k[1865]);
   lua_pushboolean(L, in->_kept);
   cwl_setk(L, cwl_k[1866]);
+  cwl_push_ptr(L, in->_kept_wv);
+  cwl_setk(L, cwl_k[1867]);
+  cwl_push_ptr(L, in->_kept_bone);
+  cwl_setk(L, cwl_k[1868]);
+  lua_pushinteger(L, (lua_Integer)in->_kept_cap);
+  cwl_setk(L, cwl_k[1869]);
 }
 
 static int fg_t3_skeleton(lua_State *L, const t3_skeleton *in, int k) {
@@ -25293,6 +25302,9 @@ static int fg_t3_skeleton(lua_State *L, const t3_skeleton *in, int k) {
     case 1864: cwl_push_ptr(L, in->_kept_inv); return 1;
     case 1865: lua_pushinteger(L, (lua_Integer)in->_kept_n); return 1;
     case 1866: lua_pushboolean(L, in->_kept); return 1;
+    case 1867: cwl_push_ptr(L, in->_kept_wv); return 1;
+    case 1868: cwl_push_ptr(L, in->_kept_bone); return 1;
+    case 1869: lua_pushinteger(L, (lua_Integer)in->_kept_cap); return 1;
   }
   return 0;
 }
@@ -25314,6 +25326,9 @@ static int fs_t3_skeleton(lua_State *L, t3_skeleton *out, int k, const TValue *v
     case 1864: { out->_kept_inv = cwl_tptr(v); } return 1;
     case 1865: { out->_kept_n = (int)cwl_tint(v, 0); } return 1;
     case 1866: { out->_kept = cwl_tbool(v); } return 1;
+    case 1867: { out->_kept_wv = cwl_tptr(v); } return 1;
+    case 1868: { out->_kept_bone = cwl_tptr(v); } return 1;
+    case 1869: { out->_kept_cap = (int)cwl_tint(v, 0); } return 1;
   }
   return 0;
 }
@@ -25322,10 +25337,10 @@ void cwl_rd_t3_skinned_mesh(lua_State *L, Table *t, t3_skinned_mesh *out) {
   const TValue *v;
   (void)L;
   if ((v = cwl_fld(t, cwl_k[1472]))) { if (ttistable(v)) cwl_rd_t3_mesh(L, hvalue(v), &out->mesh); }
-  if ((v = cwl_fld(t, cwl_k[1867]))) { out->skeleton = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1868]))) { out->bind_mode = (t3_bind_mode)cwl_tint(v, 0); }
-  if ((v = cwl_fld(t, cwl_k[1869]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->bind_matrix.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->bind_matrix.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->bind_matrix.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->bind_matrix.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->bind_matrix.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->bind_matrix.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->bind_matrix.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->bind_matrix.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->bind_matrix.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->bind_matrix.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->bind_matrix.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->bind_matrix.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->bind_matrix.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->bind_matrix.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->bind_matrix.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->bind_matrix.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } }
-  if ((v = cwl_fld(t, cwl_k[1870]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->bind_matrix_inverse.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->bind_matrix_inverse.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->bind_matrix_inverse.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->bind_matrix_inverse.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->bind_matrix_inverse.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->bind_matrix_inverse.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->bind_matrix_inverse.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->bind_matrix_inverse.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->bind_matrix_inverse.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->bind_matrix_inverse.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->bind_matrix_inverse.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->bind_matrix_inverse.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->bind_matrix_inverse.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->bind_matrix_inverse.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->bind_matrix_inverse.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->bind_matrix_inverse.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } }
+  if ((v = cwl_fld(t, cwl_k[1870]))) { out->skeleton = cwl_tptr(v); }
+  if ((v = cwl_fld(t, cwl_k[1871]))) { out->bind_mode = (t3_bind_mode)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1872]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->bind_matrix.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->bind_matrix.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->bind_matrix.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->bind_matrix.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->bind_matrix.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->bind_matrix.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->bind_matrix.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->bind_matrix.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->bind_matrix.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->bind_matrix.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->bind_matrix.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->bind_matrix.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->bind_matrix.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->bind_matrix.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->bind_matrix.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->bind_matrix.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } }
+  if ((v = cwl_fld(t, cwl_k[1873]))) { if (ttistable(v)) { Table *s_ = hvalue(v); out->bind_matrix_inverse.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->bind_matrix_inverse.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->bind_matrix_inverse.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->bind_matrix_inverse.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->bind_matrix_inverse.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->bind_matrix_inverse.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->bind_matrix_inverse.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->bind_matrix_inverse.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->bind_matrix_inverse.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->bind_matrix_inverse.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->bind_matrix_inverse.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->bind_matrix_inverse.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->bind_matrix_inverse.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->bind_matrix_inverse.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->bind_matrix_inverse.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->bind_matrix_inverse.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } }
 }
 
 void cwl_wr_t3_skinned_mesh(lua_State *L, const t3_skinned_mesh *in) {
@@ -25334,9 +25349,9 @@ void cwl_wr_t3_skinned_mesh(lua_State *L, const t3_skinned_mesh *in) {
   cwl_wr_t3_mesh(L, &in->mesh);
   cwl_setk(L, cwl_k[1472]);
   cwl_push_ptr(L, in->skeleton);
-  cwl_setk(L, cwl_k[1867]);
+  cwl_setk(L, cwl_k[1870]);
   lua_pushinteger(L, (lua_Integer)in->bind_mode);
-  cwl_setk(L, cwl_k[1868]);
+  cwl_setk(L, cwl_k[1871]);
   lua_createtable(L, 16, 0);
   lua_pushnumber(L, (lua_Number)in->bind_matrix.e[0]);
   lua_rawseti(L, -2, 1);
@@ -25370,7 +25385,7 @@ void cwl_wr_t3_skinned_mesh(lua_State *L, const t3_skinned_mesh *in) {
   lua_rawseti(L, -2, 15);
   lua_pushnumber(L, (lua_Number)in->bind_matrix.e[15]);
   lua_rawseti(L, -2, 16);
-  cwl_setk(L, cwl_k[1869]);
+  cwl_setk(L, cwl_k[1872]);
   lua_createtable(L, 16, 0);
   lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[0]);
   lua_rawseti(L, -2, 1);
@@ -25404,16 +25419,16 @@ void cwl_wr_t3_skinned_mesh(lua_State *L, const t3_skinned_mesh *in) {
   lua_rawseti(L, -2, 15);
   lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[15]);
   lua_rawseti(L, -2, 16);
-  cwl_setk(L, cwl_k[1870]);
+  cwl_setk(L, cwl_k[1873]);
 }
 
 static int fg_t3_skinned_mesh(lua_State *L, const t3_skinned_mesh *in, int k) {
   switch (k) {
     case 1472: cwl_wr_t3_mesh(L, &in->mesh); return 1;
-    case 1867: cwl_push_ptr(L, in->skeleton); return 1;
-    case 1868: lua_pushinteger(L, (lua_Integer)in->bind_mode); return 1;
-    case 1869: lua_createtable(L, 16, 0); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[0]); lua_rawseti(L, -2, 1); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[1]); lua_rawseti(L, -2, 2); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[2]); lua_rawseti(L, -2, 3); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[3]); lua_rawseti(L, -2, 4); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[4]); lua_rawseti(L, -2, 5); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[5]); lua_rawseti(L, -2, 6); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[6]); lua_rawseti(L, -2, 7); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[7]); lua_rawseti(L, -2, 8); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[8]); lua_rawseti(L, -2, 9); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[9]); lua_rawseti(L, -2, 10); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[10]); lua_rawseti(L, -2, 11); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[11]); lua_rawseti(L, -2, 12); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[12]); lua_rawseti(L, -2, 13); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[13]); lua_rawseti(L, -2, 14); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[14]); lua_rawseti(L, -2, 15); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[15]); lua_rawseti(L, -2, 16); return 1;
-    case 1870: lua_createtable(L, 16, 0); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[0]); lua_rawseti(L, -2, 1); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[1]); lua_rawseti(L, -2, 2); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[2]); lua_rawseti(L, -2, 3); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[3]); lua_rawseti(L, -2, 4); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[4]); lua_rawseti(L, -2, 5); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[5]); lua_rawseti(L, -2, 6); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[6]); lua_rawseti(L, -2, 7); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[7]); lua_rawseti(L, -2, 8); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[8]); lua_rawseti(L, -2, 9); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[9]); lua_rawseti(L, -2, 10); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[10]); lua_rawseti(L, -2, 11); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[11]); lua_rawseti(L, -2, 12); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[12]); lua_rawseti(L, -2, 13); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[13]); lua_rawseti(L, -2, 14); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[14]); lua_rawseti(L, -2, 15); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[15]); lua_rawseti(L, -2, 16); return 1;
+    case 1870: cwl_push_ptr(L, in->skeleton); return 1;
+    case 1871: lua_pushinteger(L, (lua_Integer)in->bind_mode); return 1;
+    case 1872: lua_createtable(L, 16, 0); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[0]); lua_rawseti(L, -2, 1); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[1]); lua_rawseti(L, -2, 2); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[2]); lua_rawseti(L, -2, 3); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[3]); lua_rawseti(L, -2, 4); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[4]); lua_rawseti(L, -2, 5); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[5]); lua_rawseti(L, -2, 6); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[6]); lua_rawseti(L, -2, 7); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[7]); lua_rawseti(L, -2, 8); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[8]); lua_rawseti(L, -2, 9); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[9]); lua_rawseti(L, -2, 10); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[10]); lua_rawseti(L, -2, 11); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[11]); lua_rawseti(L, -2, 12); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[12]); lua_rawseti(L, -2, 13); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[13]); lua_rawseti(L, -2, 14); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[14]); lua_rawseti(L, -2, 15); lua_pushnumber(L, (lua_Number)in->bind_matrix.e[15]); lua_rawseti(L, -2, 16); return 1;
+    case 1873: lua_createtable(L, 16, 0); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[0]); lua_rawseti(L, -2, 1); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[1]); lua_rawseti(L, -2, 2); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[2]); lua_rawseti(L, -2, 3); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[3]); lua_rawseti(L, -2, 4); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[4]); lua_rawseti(L, -2, 5); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[5]); lua_rawseti(L, -2, 6); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[6]); lua_rawseti(L, -2, 7); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[7]); lua_rawseti(L, -2, 8); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[8]); lua_rawseti(L, -2, 9); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[9]); lua_rawseti(L, -2, 10); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[10]); lua_rawseti(L, -2, 11); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[11]); lua_rawseti(L, -2, 12); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[12]); lua_rawseti(L, -2, 13); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[13]); lua_rawseti(L, -2, 14); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[14]); lua_rawseti(L, -2, 15); lua_pushnumber(L, (lua_Number)in->bind_matrix_inverse.e[15]); lua_rawseti(L, -2, 16); return 1;
   }
   return 0;
 }
@@ -25422,10 +25437,10 @@ static int fs_t3_skinned_mesh(lua_State *L, t3_skinned_mesh *out, int k, const T
   (void)L;
   switch (k) {
     case 1472: { if (ttistable(v)) cwl_rd_t3_mesh(L, hvalue(v), &out->mesh); } return 1;
-    case 1867: { out->skeleton = cwl_tptr(v); } return 1;
-    case 1868: { out->bind_mode = (t3_bind_mode)cwl_tint(v, 0); } return 1;
-    case 1869: { if (ttistable(v)) { Table *s_ = hvalue(v); out->bind_matrix.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->bind_matrix.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->bind_matrix.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->bind_matrix.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->bind_matrix.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->bind_matrix.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->bind_matrix.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->bind_matrix.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->bind_matrix.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->bind_matrix.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->bind_matrix.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->bind_matrix.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->bind_matrix.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->bind_matrix.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->bind_matrix.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->bind_matrix.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } } return 1;
-    case 1870: { if (ttistable(v)) { Table *s_ = hvalue(v); out->bind_matrix_inverse.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->bind_matrix_inverse.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->bind_matrix_inverse.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->bind_matrix_inverse.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->bind_matrix_inverse.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->bind_matrix_inverse.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->bind_matrix_inverse.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->bind_matrix_inverse.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->bind_matrix_inverse.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->bind_matrix_inverse.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->bind_matrix_inverse.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->bind_matrix_inverse.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->bind_matrix_inverse.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->bind_matrix_inverse.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->bind_matrix_inverse.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->bind_matrix_inverse.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } } return 1;
+    case 1870: { out->skeleton = cwl_tptr(v); } return 1;
+    case 1871: { out->bind_mode = (t3_bind_mode)cwl_tint(v, 0); } return 1;
+    case 1872: { if (ttistable(v)) { Table *s_ = hvalue(v); out->bind_matrix.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->bind_matrix.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->bind_matrix.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->bind_matrix.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->bind_matrix.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->bind_matrix.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->bind_matrix.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->bind_matrix.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->bind_matrix.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->bind_matrix.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->bind_matrix.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->bind_matrix.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->bind_matrix.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->bind_matrix.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->bind_matrix.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->bind_matrix.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } } return 1;
+    case 1873: { if (ttistable(v)) { Table *s_ = hvalue(v); out->bind_matrix_inverse.e[0] = (float)cwl_tnum(luaH_getint(s_, 1), 0); out->bind_matrix_inverse.e[1] = (float)cwl_tnum(luaH_getint(s_, 2), 0); out->bind_matrix_inverse.e[2] = (float)cwl_tnum(luaH_getint(s_, 3), 0); out->bind_matrix_inverse.e[3] = (float)cwl_tnum(luaH_getint(s_, 4), 0); out->bind_matrix_inverse.e[4] = (float)cwl_tnum(luaH_getint(s_, 5), 0); out->bind_matrix_inverse.e[5] = (float)cwl_tnum(luaH_getint(s_, 6), 0); out->bind_matrix_inverse.e[6] = (float)cwl_tnum(luaH_getint(s_, 7), 0); out->bind_matrix_inverse.e[7] = (float)cwl_tnum(luaH_getint(s_, 8), 0); out->bind_matrix_inverse.e[8] = (float)cwl_tnum(luaH_getint(s_, 9), 0); out->bind_matrix_inverse.e[9] = (float)cwl_tnum(luaH_getint(s_, 10), 0); out->bind_matrix_inverse.e[10] = (float)cwl_tnum(luaH_getint(s_, 11), 0); out->bind_matrix_inverse.e[11] = (float)cwl_tnum(luaH_getint(s_, 12), 0); out->bind_matrix_inverse.e[12] = (float)cwl_tnum(luaH_getint(s_, 13), 0); out->bind_matrix_inverse.e[13] = (float)cwl_tnum(luaH_getint(s_, 14), 0); out->bind_matrix_inverse.e[14] = (float)cwl_tnum(luaH_getint(s_, 15), 0); out->bind_matrix_inverse.e[15] = (float)cwl_tnum(luaH_getint(s_, 16), 0); } } return 1;
   }
   return 0;
 }
@@ -25726,7 +25741,7 @@ void cwl_rd_t3_track_binding(lua_State *L, Table *t, t3_track_binding *out) {
   const TValue *v;
   (void)L;
   if ((v = cwl_fld(t, cwl_k[364]))) { out->target = cwl_tptr(v); }
-  if ((v = cwl_fld(t, cwl_k[1922]))) { out->property = (t3_track_property)cwl_tint(v, 0); }
+  if ((v = cwl_fld(t, cwl_k[1925]))) { out->property = (t3_track_property)cwl_tint(v, 0); }
 }
 
 void cwl_wr_t3_track_binding(lua_State *L, const t3_track_binding *in) {
@@ -25735,13 +25750,13 @@ void cwl_wr_t3_track_binding(lua_State *L, const t3_track_binding *in) {
   cwl_push_ptr(L, in->target);
   cwl_setk(L, cwl_k[364]);
   lua_pushinteger(L, (lua_Integer)in->property);
-  cwl_setk(L, cwl_k[1922]);
+  cwl_setk(L, cwl_k[1925]);
 }
 
 static int fg_t3_track_binding(lua_State *L, const t3_track_binding *in, int k) {
   switch (k) {
     case 364: cwl_push_ptr(L, in->target); return 1;
-    case 1922: lua_pushinteger(L, (lua_Integer)in->property); return 1;
+    case 1925: lua_pushinteger(L, (lua_Integer)in->property); return 1;
   }
   return 0;
 }
@@ -25750,7 +25765,7 @@ static int fs_t3_track_binding(lua_State *L, t3_track_binding *out, int k, const
   (void)L;
   switch (k) {
     case 364: { out->target = cwl_tptr(v); } return 1;
-    case 1922: { out->property = (t3_track_property)cwl_tint(v, 0); } return 1;
+    case 1925: { out->property = (t3_track_property)cwl_tint(v, 0); } return 1;
   }
   return 0;
 }
